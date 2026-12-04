@@ -1,9 +1,11 @@
-# Cloudflare Pages HTTP Headers for PULSE / Shinagawa Marines Workout Timer PWA
+# Cloudflare Pages HTTP Headers for Shinagawa Marines Workout Timer PWA
 
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: SAMEORIGIN
   Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), screen-wake-lock=(self)
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'self'; frame-ancestors 'self'; object-src 'none'
 
 /
   Cache-Control: no-cache
