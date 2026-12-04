@@ -9,17 +9,19 @@
   const STORAGE_KEY = "pulse_workout_custom_presets_v2";
   const PREFS_KEY = "pulse_workout_prefs_v2";
   const EX = window.PULSE_EXERCISES;
-
-  const RECOMMENDED_ROTATION = [
-    { icon: "jumping_jack", name: "ジャンピングジャック" },
-    { icon: "squat", name: "スクワット" },
-    { icon: "pushup", name: "腕立て伏せ" },
-    { icon: "climber", name: "マウンテンクライマー" },
-    { icon: "lunge", name: "ランジ" },
-    { icon: "plank", name: "プランク" },
-    { icon: "crunch", name: "腹筋クランチ" },
-    { icon: "burpee", name: "バーピー" },
-  ];
+  const {
+    RECOMMENDED_ROTATION,
+    PHASE_LABELS,
+    FIELD_LIMITS,
+    formatTime,
+    formatTimeExact,
+    formatStopwatch,
+    ensureExercisesLength,
+    buildTimeline,
+    computeConfigStats,
+    computeElapsedTotalMs,
+    advanceTimerState,
+  } = window.PULSE_ENGINE;
 
   const BUILTIN_PRESETS = [
     {
@@ -194,24 +196,6 @@
     },
   ];
 
-  const PHASE_LABELS = {
-    prep: "準備",
-    work: "運動",
-    rest: "休憩",
-    setrest: "セット休憩",
-    complete: "完了！",
-  };
-
-  const FIELD_LIMITS = {
-    prep: { min: 0, max: 60 },
-    work: { min: 5, max: 3600 },
-    rest: { min: 0, max: 1800 },
-    rounds: { min: 1, max: 50 },
-    sets: { min: 1, max: 20 },
-    setRest: { min: 0, max: 1800 },
-    amrapMinutes: { min: 1, max: 60 },
-  };
-
   // DOM References
   const rootEl = document.documentElement;
   const dialTicksEl = document.getElementById("dial-ticks");
@@ -377,29 +361,6 @@
     }, 2600);
   }
 
-  function formatTime(totalSeconds) {
-    const sec = Math.max(0, Math.ceil(totalSeconds));
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  }
-
-  function formatTimeExact(totalSeconds) {
-    const sec = Math.max(0, Math.floor(totalSeconds));
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  }
-
-  function formatStopwatch(ms) {
-    const clamped = Math.max(0, ms);
-    const totalSec = Math.floor(clamped / 1000);
-    const m = Math.floor(totalSec / 60);
-    const s = totalSec % 60;
-    const tenths = Math.floor((clamped % 1000) / 10);
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(tenths).padStart(2, "0")}`;
-  }
-
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, "&amp;")
@@ -466,120 +427,6 @@
     btnVibrate.setAttribute("aria-pressed", String(audio.vibrateEnabled));
     btnNotify.classList.toggle("active", audio.notifyEnabled);
     btnNotify.setAttribute("aria-pressed", String(audio.notifyEnabled));
-  }
-
-  // Ensure config.exercises has one item per round (or 1 for AMRAP)
-  function ensureExercisesLength(cfg) {
-    const needed = cfg.mode === "amrap" ? 1 : cfg.mode === "stopwatch" ? 0 : Math.max(1, cfg.rounds);
-    if (!Array.isArray(cfg.exercises)) cfg.exercises = [];
-    while (cfg.exercises.length < needed) {
-      const idx = cfg.exercises.length;
-      const fallback = RECOMMENDED_ROTATION[idx % RECOMMENDED_ROTATION.length];
-      cfg.exercises.push({ icon: fallback.icon, name: fallback.name });
-    }
-    return cfg.exercises.slice(0, needed);
-  }
-
-  function getExerciseForRound(cfg, roundNum) {
-    const list = ensureExercisesLength(cfg);
-    if (list.length === 0) return { icon: "squat", name: "ワークアウト" };
-    return list[(roundNum - 1) % list.length];
-  }
-
-  // ---------- Build Timeline per Mode ----------
-  function buildTimeline(cfg) {
-    if (cfg.mode === "stopwatch") return [];
-    const steps = [];
-
-    if (cfg.prep > 0) {
-      const firstEx = getExerciseForRound(cfg, 1);
-      steps.push({
-        type: "prep",
-        label: PHASE_LABELS.prep,
-        duration: cfg.prep,
-        round: 1,
-        set: 1,
-        exercise: firstEx,
-      });
-    }
-
-    if (cfg.mode === "amrap") {
-      const ex = getExerciseForRound(cfg, 1);
-      steps.push({
-        type: "work",
-        label: "AMRAP",
-        duration: (cfg.amrapMinutes || 8) * 60,
-        round: 1,
-        set: 1,
-        exercise: ex,
-      });
-      return steps;
-    }
-
-    if (cfg.mode === "emom") {
-      for (let r = 1; r <= cfg.rounds; r++) {
-        steps.push({
-          type: "work",
-          label: "EMOM",
-          duration: cfg.work,
-          round: r,
-          set: 1,
-          exercise: getExerciseForRound(cfg, r),
-        });
-      }
-      return steps;
-    }
-
-    // Default: Interval mode
-    for (let s = 1; s <= cfg.sets; s++) {
-      for (let r = 1; r <= cfg.rounds; r++) {
-        steps.push({
-          type: "work",
-          label: PHASE_LABELS.work,
-          duration: cfg.work,
-          round: r,
-          set: s,
-          exercise: getExerciseForRound(cfg, r),
-        });
-
-        const isLastRoundInSet = r === cfg.rounds;
-        const isLastSet = s === cfg.sets;
-
-        if (!isLastRoundInSet && cfg.rest > 0) {
-          steps.push({
-            type: "rest",
-            label: PHASE_LABELS.rest,
-            duration: cfg.rest,
-            round: r,
-            set: s,
-            exercise: { icon: "rest", name: "休憩・呼吸を整える" },
-          });
-        } else if (isLastRoundInSet && !isLastSet && cfg.setRest > 0) {
-          steps.push({
-            type: "setrest",
-            label: PHASE_LABELS.setrest,
-            duration: cfg.setRest,
-            round: r,
-            set: s,
-            exercise: { icon: "rest", name: "セット間休憩・水分補給" },
-          });
-        }
-      }
-    }
-    return steps;
-  }
-
-  function computeConfigStats(cfg) {
-    const steps = buildTimeline(cfg);
-    let total = 0;
-    let work = 0;
-    let rest = 0;
-    for (const st of steps) {
-      total += st.duration;
-      if (st.type === "work") work += st.duration;
-      if (st.type === "rest" || st.type === "setrest") rest += st.duration;
-    }
-    return { total, work, rest, steps };
   }
 
   // ---------- Dial Ticks ----------
@@ -1074,16 +921,13 @@
   }
 
   function elapsedTotalMs() {
-    if (isCompleted) return totalDurationSec * 1000;
-    let sum = 0;
-    for (let i = 0; i < currentStepIndex; i++) {
-      sum += timeline[i].duration * 1000;
-    }
-    const step = timeline[currentStepIndex];
-    if (step) {
-      sum += Math.max(0, step.duration * 1000 - stepRemainingMs);
-    }
-    return sum;
+    return computeElapsedTotalMs({
+      isCompleted,
+      totalDurationSec,
+      timeline,
+      currentStepIndex,
+      stepRemainingMs,
+    });
   }
 
   // ---------- Drift-Free Wall-Clock Engine ----------
@@ -1116,49 +960,36 @@
 
   function advanceClock(wallNow) {
     if (!isRunning) return;
-    if (lastWallNow === null) {
-      lastWallNow = wallNow;
-      return;
-    }
-    const dt = Math.max(0, wallNow - lastWallNow);
-    lastWallNow = wallNow;
-    if (dt === 0) return;
+    const state = {
+      mode: config.mode,
+      timeline,
+      currentStepIndex,
+      stepRemainingMs,
+      stopwatchElapsedMs,
+      isRunning,
+      isCompleted,
+      lastWallNow,
+      lastAnnouncedSec,
+    };
 
-    if (config.mode === "stopwatch") {
-      stopwatchElapsedMs += dt;
-      return;
-    }
+    const events = advanceTimerState(state, wallNow);
 
-    stepRemainingMs -= dt;
+    currentStepIndex = state.currentStepIndex;
+    stepRemainingMs = state.stepRemainingMs;
+    stopwatchElapsedMs = state.stopwatchElapsedMs;
+    lastWallNow = state.lastWallNow;
+    lastAnnouncedSec = state.lastAnnouncedSec;
 
-    // Advance across any completed intervals first (e.g. after long OS background sleep),
-    // then announce ONLY the final landed step once to prevent queued audio/notification bursts.
-    let transitionedStep = null;
-    while (stepRemainingMs <= 0 && isRunning) {
-      const overflow = -stepRemainingMs;
-      currentStepIndex += 1;
-      lastAnnouncedSec = null;
-
-      if (currentStepIndex >= timeline.length) {
+    for (const ev of events) {
+      if (ev.type === "complete") {
         finishWorkout();
         return;
+      } else if (ev.type === "phaseStart") {
+        announcePhaseStart(ev.step);
+      } else if (ev.type === "countdown") {
+        audio.countdownTick();
+        pulseTimeDisplay();
       }
-
-      const nextStep = timeline[currentStepIndex];
-      stepRemainingMs = nextStep.duration * 1000 - overflow;
-      transitionedStep = nextStep;
-    }
-
-    if (transitionedStep) {
-      announcePhaseStart(transitionedStep);
-      return;
-    }
-
-    const ceilSec = Math.ceil(stepRemainingMs / 1000);
-    if (dt < 2500 && ceilSec >= 1 && ceilSec <= 3 && ceilSec !== lastAnnouncedSec) {
-      lastAnnouncedSec = ceilSec;
-      audio.countdownTick();
-      pulseTimeDisplay();
     }
   }
 
