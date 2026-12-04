@@ -24,7 +24,7 @@ jobs:
 
   browser-e2e:
     name: Browser E2E (Desktop 1280x900 & Mobile 360x780)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: unit-and-integrity
     steps:
       - name: Checkout repository
