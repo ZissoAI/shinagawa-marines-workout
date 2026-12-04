@@ -1361,11 +1361,39 @@
   // ---------- QR Code & URL Share + JSON Backup ----------
   let currentShareUrl = "";
 
+  function isIdenticalToBuiltinPreset(cfg, preset) {
+    if (!preset || cfg.mode !== (preset.mode || "interval")) return false;
+    if (
+      cfg.name !== preset.name ||
+      cfg.prep !== preset.prep ||
+      cfg.work !== preset.work ||
+      cfg.rest !== preset.rest ||
+      cfg.rounds !== preset.rounds ||
+      cfg.sets !== preset.sets ||
+      cfg.setRest !== preset.setRest ||
+      (cfg.amrapMinutes || 8) !== (preset.amrapMinutes || 8)
+    ) {
+      return false;
+    }
+    const curEx = ensureExercisesLength({ ...cfg, exercises: cfg.exercises.slice() });
+    const refEx = preset.exercises || [];
+    if (curEx.length !== refEx.length) return false;
+    for (let i = 0; i < curEx.length; i++) {
+      if (curEx[i].icon !== refEx[i].icon || curEx[i].name !== refEx[i].name) return false;
+    }
+    return true;
+  }
+
   function buildShareUrl() {
-    const encoded = encodeWorkoutToParam(config);
     const url = new URL(window.location.href);
     url.search = "";
     url.hash = "";
+    const matchedBuiltin = BUILTIN_PRESETS.find((p) => isIdenticalToBuiltinPreset(config, p));
+    if (matchedBuiltin) {
+      url.searchParams.set("p", matchedBuiltin.id);
+      return url.toString();
+    }
+    const encoded = encodeWorkoutToParam(config);
     url.searchParams.set("m", encoded);
     return url.toString();
   }
@@ -1390,7 +1418,7 @@
 
     if (QR) {
       try {
-        qrCodeBoxEl.innerHTML = QR.toSvg(currentShareUrl, 3);
+        qrCodeBoxEl.innerHTML = QR.toSvg(currentShareUrl, 4);
       } catch {
         qrCodeBoxEl.innerHTML = `<div class="laps-empty">メニューが長すぎるためQRを生成できませんでした（URLコピーをご利用ください）</div>`;
       }
@@ -1491,6 +1519,17 @@
   function loadSharedWorkoutFromUrl() {
     try {
       const params = new URLSearchParams(window.location.search);
+      const presetId = params.get("p");
+      if (presetId) {
+        const builtin = BUILTIN_PRESETS.find((p) => p.id === presetId);
+        if (builtin) {
+          config = clonePreset(builtin);
+          activePresetId = builtin.id;
+          activePresetNameEl.textContent = builtin.name;
+          showToast(`共有メニュー「${builtin.name}」を読み込みました`);
+          return true;
+        }
+      }
       const encoded = params.get("m");
       if (!encoded) return false;
       const decoded = decodeWorkoutFromParam(encoded);

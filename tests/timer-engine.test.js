@@ -285,35 +285,76 @@ test("JSON backup serialize / parse round-trips custom presets safely", () => {
   assert.equal(engine.parsePresetsBackup("not json"), null);
 });
 
-test("offline QR encoder produces valid finder patterns and crisp SVG for shared workout URLs", () => {
-  const sampleUrl = "https://timer.shinagawa-marines.com/?m=" + engine.encodeWorkoutToParam({
-    name: "マリンズ フットワーク",
-    mode: "interval",
-    prep: 5,
-    work: 30,
-    rest: 15,
-    rounds: 4,
-    sets: 1,
-    setRest: 60,
-    exercises: [
-      { icon: "sidestep", name: "チャイナステップ" },
-      { icon: "badminton", name: "6点フットワーク" },
-      { icon: "lunge", name: "ランジ" },
-      { icon: "burpee", name: "バーピー" },
-    ],
-  });
+test("offline QR encoder conforms to ISO/IEC 18004 format bits, version bits, and SVG output", () => {
+  const OFFICIAL_FORMAT_L = {
+    0: 0x77c4, 1: 0x72f3, 2: 0x7daa, 3: 0x789d,
+    4: 0x662f, 5: 0x6318, 6: 0x6c41, 7: 0x6976,
+  };
+  const OFFICIAL_VERSION = {
+    7: 0x07c94, 8: 0x085bc, 9: 0x09a99, 10: 0x0a4d3,
+    11: 0x0bbf6, 12: 0x0c762, 13: 0x0d847, 14: 0x0e60d,
+    15: 0x0f928, 16: 0x10b78, 17: 0x1145d, 18: 0x12a17,
+    19: 0x13532, 20: 0x149a6,
+  };
 
-  const result = qr.encode(sampleUrl);
-  assert.ok(result.version >= 1 && result.version <= 20);
-  assert.equal(result.size, result.version * 4 + 17);
-  // Top-left 7x7 finder outer ring corner check
-  assert.equal(result.modules[0][0], 1);
-  assert.equal(result.modules[0][6], 1);
-  assert.equal(result.modules[6][0], 1);
-  assert.equal(result.modules[3][3], 1);
-  assert.equal(result.modules[1][1], 0);
+  const payloads = [
+    "https://workout-timer.shinagawamarines.com/?p=marines_footwork",
+    "https://workout-timer.shinagawamarines.com/?m=" + engine.encodeWorkoutToParam({
+      name: "マリンズ フットワーク",
+      mode: "interval",
+      prep: 5,
+      work: 30,
+      rest: 15,
+      rounds: 4,
+      sets: 1,
+      setRest: 60,
+      exercises: [
+        { icon: "sidestep", name: "チャイナステップ" },
+        { icon: "badminton", name: "6点フットワーク" },
+        { icon: "lunge", name: "ランジ" },
+        { icon: "burpee", name: "バーピー" },
+      ],
+    }),
+  ];
 
-  const svg = qr.toSvg(sampleUrl);
-  assert.match(svg, /^<svg[^>]+viewBox="0 0 \d+ \d+"/);
-  assert.match(svg, /<path d="M/);
+  for (const url of payloads) {
+    const { version, size, modules: g } = qr.encode(url);
+    assert.ok(version >= 1 && version <= 20);
+    assert.equal(size, version * 4 + 17);
+
+    // Verify Format Info Copy 1 & Copy 2 match ISO/IEC 18004 Figure 25 & Annex C
+    const coords1 = [
+      [8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8],
+      [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8],
+    ];
+    let f1 = 0;
+    for (const [r, c] of coords1) f1 = (f1 << 1) | g[r][c];
+
+    let f2 = 0;
+    for (let i = 0; i < 7; i++) f2 = (f2 << 1) | g[size - 1 - i][8];
+    for (let i = 0; i < 8; i++) f2 = (f2 << 1) | g[8][size - 8 + i];
+
+    assert.equal(f1, f2, "Format info copies must be identical");
+    assert.equal(g[size - 8][8], 1, "Fixed dark module must be 1");
+    const unmasked = f1 ^ 0x5412;
+    const mask = (unmasked >>> 10) & 7;
+    assert.equal(f1, OFFICIAL_FORMAT_L[mask], `Format bits must match ISO Annex C for mask ${mask}`);
+
+    if (version >= 7) {
+      let v1 = 0;
+      let v2 = 0;
+      for (let i = 0; i < 18; i++) {
+        const a = Math.floor(i / 3);
+        const b = size - 11 + (i % 3);
+        v1 |= g[a][b] << i;
+        v2 |= g[b][a] << i;
+      }
+      assert.equal(v1, OFFICIAL_VERSION[version]);
+      assert.equal(v2, OFFICIAL_VERSION[version]);
+    }
+
+    const svg = qr.toSvg(url, 4);
+    assert.match(svg, /^<svg[^>]+viewBox="0 0 \d+ \d+"/);
+    assert.match(svg, /fill="#000000"/);
+  }
 });
