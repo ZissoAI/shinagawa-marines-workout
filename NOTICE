@@ -1,0 +1,9 @@
+Brand & Logo Notice — Shinagawa Marines
+
+While the source code of this repository is licensed under the MIT License
+(see LICENSE), the Shinagawa Marines official emblem and branding assets in
+`icons/` (`marines-logo.png`, `icon-192.png`, `icon-512.png`, `favicon-64.png`)
+remain the property of Shinagawa Marines and are not covered by the MIT License.
+
+When forking or redistributing this project, please replace the emblem and
+icon assets in `icons/` with your own branding.

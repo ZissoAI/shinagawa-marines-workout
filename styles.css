@@ -1,5 +1,5 @@
 /* =========================================================
-   PULSE Workout Timer — Mobile-First Graphical PWA Design
+   Shinagawa Marines Workout Timer — Mobile-First Graphical PWA
    ========================================================= */
 
 :root {
@@ -90,6 +90,26 @@ html, body {
 
 [hidden] {
   display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+button:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible,
+.timeline-seg:focus-visible {
+  outline: 2px solid var(--c-marines-cyan);
+  outline-offset: 2px;
 }
 
 .ambient-glow {
@@ -1763,6 +1783,92 @@ kbd {
 
 [data-gym-mode="true"] .timeline-section {
   max-width: 920px;
+}
+
+/* Landscape Gym / Court Scoreboard Layout for Tablets & Wide Screens */
+@media (orientation: landscape) and (min-width: 640px) {
+  [data-gym-mode="true"] .timer-stage {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    grid-template-rows: auto auto 1fr auto;
+    column-gap: 28px;
+    row-gap: 14px;
+    align-items: center;
+    padding: calc(56px + env(safe-area-inset-top)) 28px 20px;
+  }
+
+  [data-gym-mode="true"] .stage-meta-top {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+  }
+
+  [data-gym-mode="true"] .exercise-spotlight {
+    grid-column: 1;
+    grid-row: 2;
+    max-width: none;
+    padding: 18px 22px;
+  }
+
+  [data-gym-mode="true"] .exercise-spotlight-icon {
+    width: clamp(64px, 8vw, 92px);
+    height: clamp(64px, 8vw, 92px);
+  }
+
+  [data-gym-mode="true"] .exercise-spotlight-name {
+    font-size: clamp(1.3rem, 2.5vw, 2.15rem);
+    white-space: normal;
+    line-height: 1.2;
+  }
+
+  [data-gym-mode="true"] .timeline-section,
+  [data-gym-mode="true"] .amrap-counter-section,
+  [data-gym-mode="true"] .stopwatch-laps-section {
+    grid-column: 1;
+    grid-row: 3;
+    align-self: center;
+  }
+
+  [data-gym-mode="true"] .controls-row {
+    grid-column: 1;
+    grid-row: 4;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  [data-gym-mode="true"] .ctrl-primary {
+    min-width: 148px;
+    padding: 0 20px;
+    white-space: nowrap;
+  }
+
+  [data-gym-mode="true"] .ctrl-secondary {
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+
+  [data-gym-mode="true"] .dial-wrapper {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    justify-self: center;
+    align-self: center;
+    width: min(76vh, 44vw, 480px);
+  }
+
+  [data-gym-mode="true"] .time-display {
+    font-size: clamp(4.2rem, 11vw, 8.2rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 :fullscreen .control-panel,

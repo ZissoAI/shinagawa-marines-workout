@@ -11,6 +11,7 @@ test("manifest.webmanifest is valid and all declared icons exist on disk", () =>
 
   assert.equal(manifest.start_url, "./", "start_url must be './' for Cloudflare redirect safety");
   assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.orientation, "any", "manifest orientation should allow landscape tablet gym use");
   assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 2);
 
   for (const icon of manifest.icons) {
@@ -35,12 +36,19 @@ test("all ASSETS listed in sw.js exist on disk and do not include ./index.html",
   }
 });
 
-test("_headers defines required security headers", () => {
+test("_headers defines required security headers including HSTS", () => {
   const headers = fs.readFileSync(path.join(ROOT, "_headers"), "utf8");
+  assert.match(headers, /Strict-Transport-Security:\s*max-age=\d+/);
   assert.match(headers, /Content-Security-Policy:/);
   assert.match(headers, /Permissions-Policy:/);
   assert.match(headers, /X-Content-Type-Options:\s*nosniff/);
   assert.match(headers, /Service-Worker-Allowed:\s*\//);
+});
+
+test("index.html defines absolute HTTPS og:image URL and screen-reader live region", () => {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  assert.match(html, /property="og:image"\s+content="https:\/\/[^"]+"/);
+  assert.match(html, /id="sr-announcer"[^>]*aria-live="polite"/);
 });
 
 test("repository docs and source contain no hardcoded personal /Users/ paths", () => {

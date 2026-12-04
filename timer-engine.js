@@ -1,5 +1,5 @@
 /* =========================================================
-   PULSE / Shinagawa Marines — Pure Timer Engine Module
+   Shinagawa Marines — Pure Timer Engine Module
    Universal module (Browser global window.PULSE_ENGINE + Node.js CJS)
    Zero dependencies; deterministic & unit-testable.
    ========================================================= */

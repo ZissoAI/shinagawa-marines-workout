@@ -1,5 +1,5 @@
 /* =========================================================
-   PULSE Exercise Illustration Library (Athletic SVG Icons)
+   Shinagawa Marines — Exercise Illustration Library (SVG)
    Designed to scale cleanly and adapt to phase glow colors
    ========================================================= */
 

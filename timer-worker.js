@@ -1,5 +1,5 @@
 /* =========================================================
-   PULSE Background Timer Web Worker
+   Shinagawa Marines — Background Timer Web Worker
    Keeps ticking reliably even when browser tabs are throttled
    ========================================================= */
 
