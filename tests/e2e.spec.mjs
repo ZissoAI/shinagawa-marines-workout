@@ -58,6 +58,34 @@ async function run() {
     assert.equal(await page.locator("#laps-count-text").textContent(), "1 ラップ");
     await page.click("#btn-reset");
 
+    // QR Share Modal
+    await page.click('[data-mode-select="interval"]');
+    await page.click("#btn-share-qr");
+    await page.waitForSelector("#share-modal:not([hidden])");
+    assert.equal(await page.locator("#qr-code-box svg path").count(), 1, "QR code SVG path should render");
+    await page.click("#btn-close-share");
+
+    // Gym / Court Large-Screen Mode
+    await page.click("#btn-fullscreen");
+    assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-gym-mode")), "true");
+    await page.click("#btn-exit-gym");
+    assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-gym-mode")), "false");
+
+    // Shared URL (?m=...) auto-load check
+    const sharedParam = await page.evaluate(() =>
+      window.PULSE_ENGINE.encodeWorkoutToParam({
+        name: "テスト共有メニュー",
+        mode: "emom",
+        prep: 5,
+        work: 60,
+        rounds: 5,
+        exercises: [{ icon: "badminton", name: "シャトルノック" }],
+      })
+    );
+    await page.goto(`${BASE_URL}/?m=${sharedParam}`, { waitUntil: "networkidle" });
+    assert.equal(await page.locator("#active-preset-name").textContent(), "テスト共有メニュー");
+    assert.equal(await page.locator("#exercise-spotlight-name").textContent(), "シャトルノック");
+
     await context.close();
 
     // 2. Mobile viewport check (390x844)

@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const engine = require("../timer-engine.js");
+const qr = require("../qr.js");
 
 test("formatTime / formatTimeExact / formatStopwatch formatting", () => {
   assert.equal(engine.formatTime(0), "00:00");
@@ -223,4 +224,96 @@ test("stopwatch mode advances monotonically without phase transitions", () => {
   assert.deepEqual(engine.advanceTimerState(state, 3550), []);
   assert.equal(state.stopwatchElapsedMs, 2550);
   assert.equal(engine.formatStopwatch(state.stopwatchElapsedMs), "00:02.55");
+});
+
+test("URL share codec round-trips Japanese workout menus and rejects malformed payloads", () => {
+  const original = {
+    name: "品川マリンズ 特別フットワーク",
+    mode: "interval",
+    prep: 10,
+    work: 40,
+    rest: 20,
+    rounds: 3,
+    sets: 2,
+    setRest: 60,
+    amrapMinutes: 8,
+    exercises: [
+      { icon: "sidestep", name: "チャイナステップ" },
+      { icon: "badminton", name: "6点フットワーク" },
+      { icon: "burpee", name: "バーピー" },
+    ],
+  };
+
+  const encoded = engine.encodeWorkoutToParam(original);
+  assert.ok(encoded.length > 20 && !/[+/=]/.test(encoded), "Must produce clean Base64URL string");
+
+  const decoded = engine.decodeWorkoutFromParam(encoded);
+  assert.ok(decoded);
+  assert.equal(decoded.name, original.name);
+  assert.equal(decoded.mode, "interval");
+  assert.equal(decoded.work, 40);
+  assert.equal(decoded.sets, 2);
+  assert.equal(decoded.exercises.length, 3);
+  assert.equal(decoded.exercises[0].name, "チャイナステップ");
+
+  assert.equal(engine.decodeWorkoutFromParam("%%%invalid%%%"), null);
+  assert.equal(engine.decodeWorkoutFromParam(""), null);
+});
+
+test("JSON backup serialize / parse round-trips custom presets safely", () => {
+  const presets = [
+    {
+      id: "custom_1",
+      name: "親子トレーニング",
+      mode: "interval",
+      prep: 5,
+      work: 20,
+      rest: 15,
+      rounds: 4,
+      sets: 1,
+      setRest: 30,
+      amrapMinutes: 5,
+      exercises: [{ icon: "squat", name: "スクワット" }],
+    },
+  ];
+  const json = engine.serializePresetsBackup(presets, presets[0]);
+  const parsed = engine.parsePresetsBackup(json);
+  assert.ok(parsed);
+  assert.equal(parsed.customPresets.length, 1);
+  assert.equal(parsed.customPresets[0].name, "親子トレーニング");
+  assert.equal(parsed.activeWorkout.work, 20);
+  assert.equal(engine.parsePresetsBackup("not json"), null);
+});
+
+test("offline QR encoder produces valid finder patterns and crisp SVG for shared workout URLs", () => {
+  const sampleUrl = "https://timer.shinagawa-marines.com/?m=" + engine.encodeWorkoutToParam({
+    name: "マリンズ フットワーク",
+    mode: "interval",
+    prep: 5,
+    work: 30,
+    rest: 15,
+    rounds: 4,
+    sets: 1,
+    setRest: 60,
+    exercises: [
+      { icon: "sidestep", name: "チャイナステップ" },
+      { icon: "badminton", name: "6点フットワーク" },
+      { icon: "lunge", name: "ランジ" },
+      { icon: "burpee", name: "バーピー" },
+    ],
+  });
+
+  const result = qr.encode(sampleUrl);
+  assert.ok(result.version >= 1 && result.version <= 20);
+  assert.equal(result.size, result.version * 4 + 17);
+  // Top-left 7x7 finder outer ring corner check
+  assert.equal(result.modules[0][0], 1);
+  assert.equal(result.modules[0][6], 1);
+  assert.equal(result.modules[6][0], 1);
+  assert.equal(result.modules[3][3], 1);
+  assert.equal(result.modules[1][1], 0);
+
+  const svg = qr.toSvg(sampleUrl);
+  assert.match(svg, /^<svg[^>]+viewBox="0 0 \d+ \d+"/);
+  assert.match(svg, /<path d="M/);
 });

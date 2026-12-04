@@ -90,7 +90,7 @@
           <span>通知</span>
         </button>
 
-        <button id="btn-fullscreen" class="icon-btn" type="button" title="全画面表示 (F)" aria-label="全画面表示">
+        <button id="btn-fullscreen" class="icon-btn" type="button" title="体育館大画面モード (F / G)" aria-label="体育館大画面モード" aria-pressed="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="15 3 21 3 21 9"></polyline>
             <polyline points="9 21 3 21 3 15"></polyline>
@@ -142,10 +142,23 @@
     <main class="main-grid">
       <!-- Left / Primary: Graphical Timer Stage -->
       <section class="timer-stage card" data-panel="timer" aria-label="タイマー表示">
+        <button id="btn-exit-gym" class="gym-exit-btn" type="button" hidden>✕ 大画面を終了</button>
+
         <div class="stage-meta-top">
-          <div class="active-preset-chip">
-            <span class="chip-dot"></span>
-            <span id="active-preset-name">マリンズ フットワーク</span>
+          <div class="stage-preset-group">
+            <div class="active-preset-chip">
+              <span class="chip-dot"></span>
+              <span id="active-preset-name">マリンズ フットワーク</span>
+            </div>
+            <button id="btn-share-qr" class="share-chip-btn" type="button" title="QRコード・URLで練習メニューを共有" aria-label="練習メニューを共有">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                <path d="M14 14h3v3h-3zM20 14v3h-1M14 20h3M20 20h1"></path>
+              </svg>
+              <span>QR共有</span>
+            </button>
           </div>
           <div class="round-set-badges">
             <div class="stat-pill" id="round-pill">
@@ -529,11 +542,44 @@
     </div>
   </div>
 
+  <!-- QR Share & JSON Backup Modal -->
+  <div id="share-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+    <div class="modal-sheet share-modal-sheet">
+      <div class="modal-header">
+        <h3 id="share-modal-title">練習メニュー共有 & バックアップ</h3>
+        <button id="btn-close-share" class="icon-btn" type="button" aria-label="閉じる">✕</button>
+      </div>
+
+      <div class="share-modal-body">
+        <div class="share-menu-info">
+          <strong id="share-menu-name">マリンズ フットワーク</strong>
+          <span id="share-menu-meta">インターバル · 05:50 · 8ラウンド</span>
+        </div>
+
+        <div id="qr-code-box" class="qr-frame" aria-label="練習メニュー共有QRコード"></div>
+        <p class="share-caption">カメラで読み取るだけで、選手や保護者のスマホにこの練習メニューがそのまま開きます（オフライン生成対応）。</p>
+
+        <div class="share-actions-grid">
+          <button id="btn-copy-share-url" class="share-action-btn primary" type="button">URLをコピー</button>
+          <button id="btn-native-share" class="share-action-btn" type="button" hidden>アプリで共有</button>
+        </div>
+
+        <div class="backup-divider"><span>メニューの JSON 保存・引継ぎ</span></div>
+        <div class="share-actions-grid">
+          <button id="btn-export-json" class="share-action-btn" type="button">JSONを書き出す</button>
+          <button id="btn-import-json" class="share-action-btn" type="button">JSONを読み込む</button>
+          <input id="input-import-json" type="file" accept=".json,application/json" hidden />
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="exercises.js"></script>
   <script src="timer-engine.js"></script>
+  <script src="qr.js"></script>
   <script src="audio.js"></script>
   <script src="app.js"></script>
 </body>

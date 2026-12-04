@@ -253,6 +253,159 @@
     return events;
   }
 
+  const VALID_MODES = new Set(["interval", "emom", "amrap", "stopwatch"]);
+
+  function clampField(field, value, fallback) {
+    const lim = FIELD_LIMITS[field];
+    const num = Number(value);
+    if (!Number.isFinite(num)) return fallback;
+    if (!lim) return num;
+    return Math.max(lim.min, Math.min(lim.max, Math.round(num)));
+  }
+
+  function utf8ToBase64Url(str) {
+    let bytes;
+    if (typeof TextEncoder !== "undefined") {
+      bytes = new TextEncoder().encode(str);
+    } else if (typeof Buffer !== "undefined") {
+      bytes = Buffer.from(str, "utf8");
+    }
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const b64 =
+      typeof btoa === "function"
+        ? btoa(bin)
+        : Buffer.from(bytes).toString("base64");
+    return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function base64UrlToUtf8(b64url) {
+    if (typeof b64url !== "string" || b64url.length === 0 || b64url.length > 4000) return null;
+    const b64 = b64url.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64url.length + 3) % 4);
+    if (typeof atob === "function") {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+    return Buffer.from(b64, "base64").toString("utf8");
+  }
+
+  function sanitizeWorkoutConfig(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const mode = VALID_MODES.has(raw.mode) ? raw.mode : "interval";
+    const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 32) : "共有メニュー";
+    const rounds = clampField("rounds", raw.rounds, 8);
+    const exercises = Array.isArray(raw.exercises)
+      ? raw.exercises.slice(0, 50).map((ex, idx) => {
+          if (Array.isArray(ex)) {
+            return {
+              icon: typeof ex[0] === "string" && ex[0] ? ex[0].slice(0, 24) : "squat",
+              name: typeof ex[1] === "string" && ex[1].trim() ? ex[1].trim().slice(0, 36) : `種目 ${idx + 1}`,
+            };
+          }
+          return {
+            icon: ex && typeof ex.icon === "string" && ex.icon ? ex.icon.slice(0, 24) : "squat",
+            name: ex && typeof ex.name === "string" && ex.name.trim() ? ex.name.trim().slice(0, 36) : `種目 ${idx + 1}`,
+          };
+        })
+      : [];
+
+    const cfg = {
+      id: typeof raw.id === "string" && raw.id ? raw.id.slice(0, 48) : `shared_${Date.now()}`,
+      mode,
+      name,
+      prep: clampField("prep", raw.prep, 5),
+      work: clampField("work", raw.work, 30),
+      rest: clampField("rest", raw.rest, 15),
+      rounds,
+      sets: clampField("sets", raw.sets, 1),
+      setRest: clampField("setRest", raw.setRest, 60),
+      amrapMinutes: clampField("amrapMinutes", raw.amrapMinutes, 8),
+      exercises,
+    };
+    ensureExercisesLength(cfg);
+    return cfg;
+  }
+
+  function encodeWorkoutToParam(cfg) {
+    const clean = sanitizeWorkoutConfig(cfg);
+    if (!clean) return "";
+    const compact = {
+      v: 1,
+      n: clean.name,
+      m: clean.mode,
+      p: clean.prep,
+      w: clean.work,
+      r: clean.rest,
+      c: clean.rounds,
+      s: clean.sets,
+      sr: clean.setRest,
+      a: clean.amrapMinutes,
+      e: clean.exercises.map((ex) => [ex.icon, ex.name]),
+    };
+    return utf8ToBase64Url(JSON.stringify(compact));
+  }
+
+  function decodeWorkoutFromParam(param) {
+    try {
+      const jsonStr = base64UrlToUtf8(param);
+      if (!jsonStr) return null;
+      const d = JSON.parse(jsonStr);
+      if (!d || typeof d !== "object") return null;
+      return sanitizeWorkoutConfig({
+        id: "shared_url",
+        name: d.n ?? d.name,
+        mode: d.m ?? d.mode,
+        prep: d.p ?? d.prep,
+        work: d.w ?? d.work,
+        rest: d.r ?? d.rest,
+        rounds: d.c ?? d.rounds,
+        sets: d.s ?? d.sets,
+        setRest: d.sr ?? d.setRest,
+        amrapMinutes: d.a ?? d.amrapMinutes,
+        exercises: d.e ?? d.exercises,
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  function serializePresetsBackup(customPresets, activeConfig) {
+    return JSON.stringify(
+      {
+        app: "shinagawa-marines-workout",
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+        activeWorkout: sanitizeWorkoutConfig(activeConfig),
+        customPresets: (Array.isArray(customPresets) ? customPresets : [])
+          .map((p) => sanitizeWorkoutConfig(p))
+          .filter(Boolean),
+      },
+      null,
+      2
+    );
+  }
+
+  function parsePresetsBackup(jsonText) {
+    try {
+      const parsed = JSON.parse(jsonText);
+      if (!parsed || typeof parsed !== "object") return null;
+      // Support both full backup objects and single workout JSON
+      if (Array.isArray(parsed.customPresets) || parsed.activeWorkout) {
+        const presets = Array.isArray(parsed.customPresets)
+          ? parsed.customPresets.map((p) => sanitizeWorkoutConfig(p)).filter(Boolean)
+          : [];
+        const activeWorkout = parsed.activeWorkout ? sanitizeWorkoutConfig(parsed.activeWorkout) : null;
+        return { customPresets: presets, activeWorkout };
+      }
+      const single = sanitizeWorkoutConfig(parsed);
+      return single ? { customPresets: [single], activeWorkout: single } : null;
+    } catch {
+      return null;
+    }
+  }
+
   return {
     RECOMMENDED_ROTATION,
     PHASE_LABELS,
@@ -266,5 +419,10 @@
     computeConfigStats,
     computeElapsedTotalMs,
     advanceTimerState,
+    sanitizeWorkoutConfig,
+    encodeWorkoutToParam,
+    decodeWorkoutFromParam,
+    serializePresetsBackup,
+    parsePresetsBackup,
   };
 });
