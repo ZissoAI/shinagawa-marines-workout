@@ -86,6 +86,23 @@ async function run() {
     assert.equal(await page.locator("#active-preset-name").textContent(), "テスト共有メニュー");
     assert.equal(await page.locator("#exercise-spotlight-name").textContent(), "シャトルノック");
 
+    // Session persistence & restore across full page reload
+    await page.goto(BASE_URL, { waitUntil: "networkidle" });
+    await page.click("#btn-toggle"); // Start
+    await page.click("#btn-next");   // Jump to Step 2 (運動)
+    await page.waitForTimeout(800);
+    await page.reload({ waitUntil: "networkidle" });
+    assert.equal(await page.locator("#btn-toggle-label").textContent(), "一時停止", "Running session must resume after reload");
+    assert.match((await page.locator("#phase-badge").textContent()) || "", /運動/);
+
+    await page.click("#btn-toggle"); // Pause
+    await page.reload({ waitUntil: "networkidle" });
+    assert.equal(await page.locator("#btn-toggle-label").textContent(), "再開", "Paused session must restore after reload");
+
+    await page.click("#btn-reset");  // Reset clears saved session
+    await page.reload({ waitUntil: "networkidle" });
+    assert.equal(await page.locator("#btn-toggle-label").textContent(), "スタート", "Reset must clear persisted session");
+
     await context.close();
 
     // 2. Mobile viewport check (360x780 compact Android, including visible install banner)

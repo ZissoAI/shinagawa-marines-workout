@@ -406,10 +406,154 @@
     }
   }
 
+  const MAX_SESSION_AGE_MS = 6 * 60 * 60 * 1000; // 6 hours
+
+  function sanitizeLaps(laps) {
+    if (!Array.isArray(laps)) return [];
+    return laps.slice(0, 200).map((lap, idx) => ({
+      num: Number.isFinite(Number(lap?.num)) ? Math.max(1, Math.round(Number(lap.num))) : idx + 1,
+      splitMs: Math.max(0, Number(lap?.splitMs) || 0),
+      totalMs: Math.max(0, Number(lap?.totalMs) || 0),
+    }));
+  }
+
+  function createSessionSnapshot(session, wallNow) {
+    const cleanCfg = sanitizeWorkoutConfig(session?.config);
+    if (!cleanCfg || !Number.isFinite(wallNow)) return null;
+    return {
+      schemaVersion: 1,
+      savedAt: Math.round(wallNow),
+      activePresetId:
+        typeof session.activePresetId === "string" && session.activePresetId
+          ? session.activePresetId.slice(0, 64)
+          : cleanCfg.id,
+      config: cleanCfg,
+      isRunning: Boolean(session.isRunning),
+      currentStepIndex: Math.max(0, Math.floor(Number(session.currentStepIndex) || 0)),
+      stepRemainingMs: Math.max(0, Number(session.stepRemainingMs) || 0),
+      amrapRounds: Math.max(0, Math.floor(Number(session.amrapRounds) || 0)),
+      stopwatchElapsedMs: Math.max(0, Number(session.stopwatchElapsedMs) || 0),
+      stopwatchLaps: sanitizeLaps(session.stopwatchLaps),
+    };
+  }
+
+  /**
+   * Pure session restoration with wall-clock catch-up.
+   * Returns:
+   *  - null (invalid, empty/untouched, or older than maxAgeMs)
+   *  - { status: "expired_completed", config, ageMs }
+   *  - { status: "restored_running" | "restored_paused", config, activePresetId, timeline,
+   *      totalDurationSec, currentStepIndex, stepRemainingMs, amrapRounds,
+   *      stopwatchElapsedMs, stopwatchLaps }
+   */
+  function restoreSessionSnapshot(raw, wallNow, maxAgeMs = MAX_SESSION_AGE_MS) {
+    if (!raw || typeof raw !== "object" || raw.schemaVersion !== 1) return null;
+    const savedAt = Number(raw.savedAt);
+    if (!Number.isFinite(savedAt) || !Number.isFinite(wallNow)) return null;
+
+    const ageMs = wallNow - savedAt;
+    if (ageMs < -60000 || ageMs > maxAgeMs) return null;
+
+    const config = sanitizeWorkoutConfig(raw.config);
+    if (!config) return null;
+
+    const timeline = buildTimeline(config);
+    const totalDurationSec = timeline.reduce((acc, s) => acc + s.duration, 0);
+    const isStopwatch = config.mode === "stopwatch";
+
+    let currentStepIndex = isStopwatch
+      ? 0
+      : Math.max(0, Math.min(Math.max(0, timeline.length - 1), Math.floor(Number(raw.currentStepIndex) || 0)));
+
+    const currentStep = timeline[currentStepIndex];
+    let stepRemainingMs = isStopwatch
+      ? 0
+      : Math.max(
+          0,
+          Math.min(
+            currentStep ? currentStep.duration * 1000 : 0,
+            Number.isFinite(Number(raw.stepRemainingMs))
+              ? Number(raw.stepRemainingMs)
+              : currentStep
+              ? currentStep.duration * 1000
+              : 0
+          )
+        );
+
+    const amrapRounds = Math.max(0, Math.floor(Number(raw.amrapRounds) || 0));
+    let stopwatchElapsedMs = Math.max(0, Number(raw.stopwatchElapsedMs) || 0);
+    const stopwatchLaps = sanitizeLaps(raw.stopwatchLaps);
+    const activePresetId =
+      typeof raw.activePresetId === "string" && raw.activePresetId
+        ? raw.activePresetId.slice(0, 64)
+        : config.id;
+
+    if (raw.isRunning) {
+      const simState = {
+        mode: config.mode,
+        timeline,
+        currentStepIndex,
+        stepRemainingMs,
+        stopwatchElapsedMs,
+        isRunning: true,
+        isCompleted: false,
+        lastWallNow: savedAt,
+        lastAnnouncedSec: null,
+      };
+      advanceTimerState(simState, Math.max(savedAt, wallNow));
+
+      if (simState.isCompleted) {
+        return { status: "expired_completed", config, ageMs };
+      }
+
+      return {
+        status: "restored_running",
+        config,
+        activePresetId,
+        timeline,
+        totalDurationSec,
+        currentStepIndex: simState.currentStepIndex,
+        stepRemainingMs: simState.stepRemainingMs,
+        amrapRounds,
+        stopwatchElapsedMs: simState.stopwatchElapsedMs,
+        stopwatchLaps,
+      };
+    }
+
+    // Paused session: only restore if actual progress exists
+    const elapsedMs = isStopwatch
+      ? stopwatchElapsedMs
+      : computeElapsedTotalMs({
+          isCompleted: false,
+          totalDurationSec,
+          timeline,
+          currentStepIndex,
+          stepRemainingMs,
+        });
+
+    if (elapsedMs <= 0 && amrapRounds <= 0 && stopwatchLaps.length === 0) {
+      return null;
+    }
+
+    return {
+      status: "restored_paused",
+      config,
+      activePresetId,
+      timeline,
+      totalDurationSec,
+      currentStepIndex,
+      stepRemainingMs,
+      amrapRounds,
+      stopwatchElapsedMs,
+      stopwatchLaps,
+    };
+  }
+
   return {
     RECOMMENDED_ROTATION,
     PHASE_LABELS,
     FIELD_LIMITS,
+    MAX_SESSION_AGE_MS,
     formatTime,
     formatTimeExact,
     formatStopwatch,
@@ -424,5 +568,7 @@
     decodeWorkoutFromParam,
     serializePresetsBackup,
     parsePresetsBackup,
+    createSessionSnapshot,
+    restoreSessionSnapshot,
   };
 });

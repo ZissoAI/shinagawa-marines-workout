@@ -8,6 +8,7 @@
 (() => {
   const STORAGE_KEY = "pulse_workout_custom_presets_v2";
   const PREFS_KEY = "pulse_workout_prefs_v2";
+  const SESSION_KEY = "pulse_workout_session_v1";
   const EX = window.PULSE_EXERCISES;
   const {
     RECOMMENDED_ROTATION,
@@ -25,6 +26,8 @@
     decodeWorkoutFromParam,
     serializePresetsBackup,
     parsePresetsBackup,
+    createSessionSnapshot,
+    restoreSessionSnapshot,
   } = window.PULSE_ENGINE;
   const QR = window.PULSE_QR;
 
@@ -757,8 +760,133 @@
       .join("");
   }
 
+  function clearSession() {
+    try {
+      localStorage.removeItem(SESSION_KEY);
+    } catch {}
+  }
+
+  function persistSession() {
+    if (isCompleted) {
+      clearSession();
+      return;
+    }
+    const now = Date.now();
+    if (isRunning && lastWallNow !== null) {
+      advanceClock(now);
+      if (isCompleted) {
+        clearSession();
+        return;
+      }
+    }
+    const hasProgress =
+      isRunning ||
+      amrapRounds > 0 ||
+      stopwatchElapsedMs > 0 ||
+      stopwatchLaps.length > 0 ||
+      (config.mode !== "stopwatch" && elapsedTotalMs() > 0);
+    if (!hasProgress) {
+      clearSession();
+      return;
+    }
+    const snapshot = createSessionSnapshot(
+      {
+        activePresetId,
+        config,
+        isRunning,
+        currentStepIndex,
+        stepRemainingMs,
+        amrapRounds,
+        stopwatchElapsedMs,
+        stopwatchLaps,
+      },
+      now
+    );
+    if (!snapshot) return;
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify(snapshot));
+    } catch {}
+  }
+
+  function armOneShotAudioUnlock() {
+    const unlock = () => {
+      audio.ensureContext();
+      if (isRunning) audio.acquireWakeLock();
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+    window.addEventListener("pointerdown", unlock, { passive: true });
+    window.addEventListener("keydown", unlock, { passive: true });
+  }
+
+  function restoreSavedSession() {
+    try {
+      const rawStr = localStorage.getItem(SESSION_KEY);
+      if (!rawStr) return false;
+      const raw = JSON.parse(rawStr);
+      const restored = restoreSessionSnapshot(raw, Date.now());
+      if (!restored) {
+        clearSession();
+        return false;
+      }
+      if (restored.status === "expired_completed") {
+        clearSession();
+        if (restored.ageMs <= 30 * 60 * 1000) {
+          showToast("前回のワークアウトは終了済みのためリセットしました");
+        }
+        return false;
+      }
+
+      config = restored.config;
+      activePresetId = restored.activePresetId;
+      timeline = restored.timeline;
+      totalDurationSec = restored.totalDurationSec;
+      currentStepIndex = restored.currentStepIndex;
+      stepRemainingMs = restored.stepRemainingMs;
+      amrapRounds = restored.amrapRounds;
+      stopwatchElapsedMs = restored.stopwatchElapsedMs;
+      stopwatchLaps = restored.stopwatchLaps;
+      isCompleted = false;
+      lastAnnouncedSec = null;
+
+      activePresetNameEl.textContent = config.name;
+      amrapRoundsCountEl.textContent = String(amrapRounds);
+      syncModeUI();
+      renderPresets();
+      renderSettings();
+      renderExerciseEditor();
+      renderTimelineStrip();
+      renderLaps();
+
+      if (restored.status === "restored_running") {
+        isRunning = true;
+        lastWallNow = Date.now();
+        startBackgroundTicker();
+        armOneShotAudioUnlock();
+        updateVisuals();
+        rafId = requestAnimationFrame(renderLoop);
+        persistSession();
+        showToast(
+          audio.soundEnabled
+            ? "前回のセッションを復帰しました（音声は画面タップで有効）"
+            : "前回のセッションを復帰しました"
+        );
+      } else {
+        isRunning = false;
+        lastWallNow = null;
+        updateVisuals();
+        showToast("一時停止中のセッションを復帰しました");
+      }
+      return true;
+    } catch {
+      clearSession();
+      return false;
+    }
+  }
+
   // ---------- Rebuild & Reset ----------
   function rebuildAndReset() {
+    clearSession();
     ensureExercisesLength(config);
     timeline = buildTimeline(config);
     totalDurationSec = timeline.reduce((acc, s) => acc + s.duration, 0);
@@ -1005,6 +1133,7 @@
         return;
       } else if (ev.type === "phaseStart") {
         announcePhaseStart(ev.step);
+        persistSession();
       } else if (ev.type === "countdown") {
         audio.countdownTick();
         pulseTimeDisplay();
@@ -1060,6 +1189,7 @@
     }
 
     updateVisuals();
+    persistSession();
     rafId = requestAnimationFrame(renderLoop);
   }
 
@@ -1076,6 +1206,7 @@
       rafId = null;
     }
     updateVisuals();
+    persistSession();
   }
 
   function toggleTimer() {
@@ -1102,6 +1233,7 @@
       announcePhaseStart(timeline[index]);
     }
     updateVisuals();
+    persistSession();
   }
 
   function prevStep() {
@@ -1132,6 +1264,7 @@
       audio.lapBeep();
       renderLaps();
       updateVisuals();
+      persistSession();
       return;
     }
 
@@ -1148,6 +1281,7 @@
     isCompleted = true;
     stepRemainingMs = 0;
     lastWallNow = null;
+    clearSession();
     stopBackgroundTicker();
     audio.releaseWakeLock();
     if (rafId !== null) {
@@ -1161,13 +1295,19 @@
     updateVisuals();
   }
 
-  // Re-sync when tab comes back to foreground
+  // Persist right before background/unload & re-sync on foreground return
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && isRunning) {
+    if (document.hidden) {
+      persistSession();
+    } else if (isRunning) {
       advanceClock(Date.now());
       updateVisuals();
       audio.acquireWakeLock();
     }
+  });
+
+  window.addEventListener("pagehide", () => {
+    persistSession();
   });
 
   // ---------- Confetti ----------
@@ -1268,12 +1408,14 @@
     amrapRoundsCountEl.textContent = String(amrapRounds);
     audio.lapBeep();
     updateVisuals();
+    persistSession();
   });
 
   btnAmrapMinus.addEventListener("click", () => {
     amrapRounds = Math.max(0, amrapRounds - 1);
     amrapRoundsCountEl.textContent = String(amrapRounds);
     updateVisuals();
+    persistSession();
   });
 
   btnAutofillExercises.addEventListener("click", () => {
@@ -1702,10 +1844,13 @@
   // ---------- Init ----------
   loadPrefs();
   syncToolbarButtons();
-  loadSharedWorkoutFromUrl();
-  activePresetNameEl.textContent = config.name;
   renderDialTicks();
-  syncModeUI();
-  renderPresets();
-  rebuildAndReset();
+  const loadedFromUrl = loadSharedWorkoutFromUrl();
+  const restoredSession = !loadedFromUrl && restoreSavedSession();
+  if (!restoredSession) {
+    activePresetNameEl.textContent = config.name;
+    syncModeUI();
+    renderPresets();
+    rebuildAndReset();
+  }
 })();

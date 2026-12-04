@@ -358,3 +358,111 @@ test("offline QR encoder conforms to ISO/IEC 18004 format bits, version bits, an
     assert.match(svg, /fill="#000000"/);
   }
 });
+
+test("session snapshot restores running interval across reload with exact wall-clock catch-up", () => {
+  const cfg = {
+    id: "marines_footwork",
+    name: "マリンズ フットワーク",
+    mode: "interval",
+    prep: 5,
+    work: 30,
+    rest: 15,
+    rounds: 4,
+    sets: 1,
+    setRest: 60,
+    amrapMinutes: 8,
+    exercises: [
+      { icon: "sidestep", name: "チャイナステップ" },
+      { icon: "badminton", name: "6点フットワーク" },
+      { icon: "lunge", name: "前衛ランジ" },
+      { icon: "burpee", name: "バーピー" },
+    ],
+  };
+
+  // Saved while running at step 0 (prep) with 3s left at t=100_000
+  const snap = engine.createSessionSnapshot(
+    {
+      activePresetId: "marines_footwork",
+      config: cfg,
+      isRunning: true,
+      currentStepIndex: 0,
+      stepRemainingMs: 3000,
+      amrapRounds: 0,
+      stopwatchElapsedMs: 0,
+      stopwatchLaps: [],
+    },
+    100000
+  );
+
+  // Reopen 23s later (t=123_000): 3s finishes prep, 20s spent in step 1 (work 30s) -> 10s left
+  const restored = engine.restoreSessionSnapshot(snap, 123000);
+  assert.ok(restored);
+  assert.equal(restored.status, "restored_running");
+  assert.equal(restored.currentStepIndex, 1);
+  assert.equal(restored.stepRemainingMs, 10000);
+});
+
+test("session snapshot handles paused restore, expired completion, staleness, and stopwatch laps", () => {
+  const cfg = {
+    id: "quick",
+    name: "クイック",
+    mode: "interval",
+    prep: 5,
+    work: 20,
+    rest: 10,
+    rounds: 2,
+    sets: 1,
+    setRest: 0,
+    exercises: [],
+  };
+
+  // 1. Paused session preserves exact remaining ms even 10 min later
+  const pausedSnap = engine.createSessionSnapshot(
+    {
+      activePresetId: "quick",
+      config: cfg,
+      isRunning: false,
+      currentStepIndex: 1,
+      stepRemainingMs: 12500,
+    },
+    100000
+  );
+  const restoredPaused = engine.restoreSessionSnapshot(pausedSnap, 700000);
+  assert.equal(restoredPaused.status, "restored_paused");
+  assert.equal(restoredPaused.currentStepIndex, 1);
+  assert.equal(restoredPaused.stepRemainingMs, 12500);
+
+  // 2. Running session whose workout already finished while closed -> expired_completed
+  const runningSnap = engine.createSessionSnapshot(
+    {
+      activePresetId: "quick",
+      config: cfg,
+      isRunning: true,
+      currentStepIndex: 0,
+      stepRemainingMs: 5000,
+    },
+    100000
+  );
+  const expired = engine.restoreSessionSnapshot(runningSnap, 100000 + 120000);
+  assert.equal(expired.status, "expired_completed");
+
+  // 3. Stale session (> 6 hours) is discarded cleanly
+  const stale = engine.restoreSessionSnapshot(pausedSnap, 100000 + engine.MAX_SESSION_AGE_MS + 1000);
+  assert.equal(stale, null);
+
+  // 4. Running stopwatch with laps advances accurately
+  const swSnap = engine.createSessionSnapshot(
+    {
+      activePresetId: "custom",
+      config: { mode: "stopwatch", name: "ストップウォッチ" },
+      isRunning: true,
+      stopwatchElapsedMs: 15000,
+      stopwatchLaps: [{ num: 1, splitMs: 10000, totalMs: 10000 }],
+    },
+    50000
+  );
+  const restoredSw = engine.restoreSessionSnapshot(swSnap, 62500);
+  assert.equal(restoredSw.status, "restored_running");
+  assert.equal(restoredSw.stopwatchElapsedMs, 27500);
+  assert.equal(restoredSw.stopwatchLaps.length, 1);
+});
