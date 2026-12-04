@@ -257,7 +257,9 @@
   const btnNotify = document.getElementById("btn-notify");
   const btnFullscreen = document.getElementById("btn-fullscreen");
   const btnTheme = document.getElementById("btn-theme");
+  const installBannerEl = document.getElementById("install-banner");
   const btnInstall = document.getElementById("btn-install");
+  const btnDismissInstall = document.getElementById("btn-dismiss-install");
   const wakelockIndicatorEl = document.getElementById("wakelock-indicator");
 
   const exerciseEditorListEl = document.getElementById("exercise-editor-list");
@@ -1621,7 +1623,7 @@
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
-    btnInstall.hidden = false;
+    installBannerEl.hidden = false;
   });
 
   btnInstall.addEventListener("click", async () => {
@@ -1632,11 +1634,15 @@
       showToast("ホーム画面に追加しました！");
     }
     deferredInstallPrompt = null;
-    btnInstall.hidden = true;
+    installBannerEl.hidden = true;
+  });
+
+  btnDismissInstall.addEventListener("click", () => {
+    installBannerEl.hidden = true;
   });
 
   window.addEventListener("appinstalled", () => {
-    btnInstall.hidden = true;
+    installBannerEl.hidden = true;
     showToast("PWAアプリのインストール完了！");
   });
 

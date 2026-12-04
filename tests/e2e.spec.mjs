@@ -88,8 +88,8 @@ async function run() {
 
     await context.close();
 
-    // 2. Mobile viewport check (390x844)
-    const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    // 2. Mobile viewport check (360x780 compact Android, including visible install banner)
+    const mobileCtx = await browser.newContext({ viewport: { width: 360, height: 780 } });
     const mobilePage = await mobileCtx.newPage();
     mobilePage.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
@@ -97,21 +97,48 @@ async function run() {
     mobilePage.on("pageerror", (err) => pageErrors.push(String(err)));
 
     await mobilePage.goto(BASE_URL, { waitUntil: "networkidle" });
+
+    // Simulate Android beforeinstallprompt showing the install banner
+    await mobilePage.evaluate(() => {
+      const banner = document.getElementById("install-banner");
+      if (banner) banner.hidden = false;
+    });
+
     const overflowX = await mobilePage.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth
     );
     assert.equal(overflowX, 0, `Mobile horizontal overflow detected: ${overflowX}px`);
 
-    // Start button must sit above the bottom nav bar without scrolling
-    const layout = await mobilePage.evaluate(() => {
+    // All 6 header buttons and all 4 bottom nav tabs must fit inside 360px width
+    const bounds = await mobilePage.evaluate(() => {
+      const vw = window.innerWidth;
+      const headerBtns = Array.from(document.querySelectorAll(".top-actions button")).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { id: el.id, left: r.left, right: r.right, width: r.width };
+      });
+      const navBtns = Array.from(document.querySelectorAll(".mobile-bottom-nav button")).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { nav: el.dataset.mobileNav, left: r.left, right: r.right, bottom: r.bottom };
+      });
       const startRect = document.getElementById("btn-toggle").getBoundingClientRect();
       const navRect = document.querySelector(".mobile-bottom-nav").getBoundingClientRect();
-      return { startBottom: startRect.bottom, navTop: navRect.top };
+      return { vw, headerBtns, navBtns, startBottom: startRect.bottom, navTop: navRect.top };
     });
+
+    for (const btn of bounds.headerBtns) {
+      assert.ok(btn.left >= 0 && btn.right <= bounds.vw + 0.5, `Header btn ${btn.id} out of bounds: ${JSON.stringify(btn)}`);
+    }
+    for (const nav of bounds.navBtns) {
+      assert.ok(nav.left >= 0 && nav.right <= bounds.vw + 0.5, `Bottom nav ${nav.nav} out of bounds: ${JSON.stringify(nav)}`);
+    }
     assert.ok(
-      layout.startBottom < layout.navTop,
-      `Start button (${layout.startBottom}) overlaps bottom nav (${layout.navTop})`
+      bounds.startBottom < bounds.navTop,
+      `Start button (${bounds.startBottom}) overlaps bottom nav (${bounds.navTop})`
     );
+
+    // Dismiss install banner cleanly
+    await mobilePage.click("#btn-dismiss-install");
+    assert.equal(await mobilePage.evaluate(() => document.getElementById("install-banner").hidden), true);
 
     // Bottom nav tab switching
     await mobilePage.click('[data-mobile-nav="exercises"]');

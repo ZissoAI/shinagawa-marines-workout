@@ -3,7 +3,7 @@
    Cloudflare Workers / Pages redirect-safe implementation
    ========================================================= */
 
-const CACHE_NAME = "shinagawa-marines-timer-v13";
+const CACHE_NAME = "shinagawa-marines-timer-v14";
 const ASSETS = [
   "./",
   "./styles.css",
