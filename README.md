@@ -1,7 +1,10 @@
 <div align="center">
-  <img src="./icons/marines-logo.png" alt="SHINAGAWA MARINES 公式ロゴ" width="128" />
+  <img src="./icons/marines-logo.png" alt="SHINAGAWA MARINES WORKOUT 公式ロゴ" width="144" />
   <h1>SHINAGAWA MARINES — WORKOUT TIMER</h1>
   <p><strong>品川マリンズ（SHINAGAWA MARINES）公式トレーニング用・オフライン対応ワークアウトタイマー（PWA）</strong></p>
+  <p>
+    <a href="https://workout-timer.shinagawamarines.com/"><strong>▶ アプリを開く（workout-timer.shinagawamarines.com）</strong></a>
+  </p>
   <p>
     <a href="https://github.com/ZissoAI/shinagawa-marines-workout/actions/workflows/ci.yml">
       <img src="https://github.com/ZissoAI/shinagawa-marines-workout/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
@@ -49,12 +52,14 @@
 
 ## スマホへのインストール方法（PWA）
 
+公開 URL：**https://workout-timer.shinagawamarines.com/**
+
 - **iPhone / iPad（Safari）**
-  1. 公開 URL を Safari で開く
+  1. [https://workout-timer.shinagawamarines.com/](https://workout-timer.shinagawamarines.com/) を **Safari** で開く
   2. 画面下部の **共有ボタン（□に↑）** → **「ホーム画面に追加」** → **「追加」**
 - **Android（Chrome）**
-  1. 公開 URL を Chrome で開く
-  2. アプリ右上の **「アプリ追加」** ボタン（または Chrome メニュー `⋮` → **「アプリをインストール」**）をタップ
+  1. [https://workout-timer.shinagawamarines.com/](https://workout-timer.shinagawamarines.com/) を **Chrome** で開く
+  2. ヘッダー下に表示される **「アプリ追加」** バナー（または Chrome メニュー `⋮` → **「アプリをインストール」**）をタップ
 
 ## ファイル構成
 
@@ -84,9 +89,9 @@
 
 `main` への push および Pull Request 作成時に、GitHub Actions（`.github/workflows/ci.yml`）で以下が自動実行されます：
 
-- **単体テスト（`tests/timer-engine.test.js`）**：4モードのタイムライン生成、3-2-1 カウントダウン、一時停止/再開、バックグラウンド復帰時の連続発火防止、完了判定
+- **単体テスト（`tests/timer-engine.test.js`）**：4モードのタイムライン生成、3-2-1 カウントダウン、一時停止/再開、バックグラウンド復帰時の連続発火防止、URL共有コーデック・JSONバックアップ・オフラインQR生成
 - **静的整合性テスト（`tests/static-integrity.test.js`）**：`manifest.webmanifest` / `sw.js` のアセット存在確認、CSPヘッダー確認、ローカルパス混入チェック
-- **ブラウザ E2E テスト（`tests/e2e.spec.mjs`）**：Playwright（PC & スマホ 390×844）でコンソールエラー・横スクロール・全モード切替・イラスト選択モーダルを自動検証
+- **ブラウザ E2E テスト（`tests/e2e.spec.mjs`）**：Playwright（PC 1280×900 & コンパクト Android 360×780）でコンソールエラー・横はみ出し・全モード切替・イラスト選択・QR共有・大画面モードを自動検証
 
 ## ローカルでの起動方法
 
@@ -96,9 +101,9 @@ python3 -m http.server 8765
 
 ブラウザで `http://localhost:8765` を開いて確認できます。
 
-## デプロイ（Cloudflare Pages / Workers）
+## デプロイ（Cloudflare Pages）
 
-ビルドコマンド不要・出力ディレクトリ `/` のまま公開できます。詳しい手順は [DEPLOY.md](./DEPLOY.md) を参照してください。
+本番環境は **Cloudflare Pages**（`main` ブランチ連携による自動デプロイ）＋ カスタムドメイン（`https://workout-timer.shinagawamarines.com/`）で運用しています。ビルドコマンド不要・出力ディレクトリ `/` のまま公開できます。詳しい手順は [DEPLOY.md](./DEPLOY.md) を参照してください。
 
 ## ライセンス
 
