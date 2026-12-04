@@ -3,7 +3,7 @@
    Cloudflare Workers / Pages redirect-safe implementation
    ========================================================= */
 
-const CACHE_NAME = "shinagawa-marines-timer-v10";
+const CACHE_NAME = "shinagawa-marines-timer-v11";
 const ASSETS = [
   "./",
   "./styles.css",
@@ -43,10 +43,11 @@ self.addEventListener("install", (event) => {
           ASSETS.map(async (asset) => {
             const req = new Request(asset, { cache: "reload" });
             const res = await fetch(req);
-            if (res && res.ok) {
-              const clean = await toCleanResponse(res);
-              await cache.put(asset, clean);
+            if (!res || !res.ok) {
+              throw new Error(`Failed to precache required asset: ${asset} (${res ? res.status : "no response"})`);
             }
+            const clean = await toCleanResponse(res);
+            await cache.put(asset, clean);
           })
         );
       })
@@ -100,6 +101,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Static assets: Cache-first with background refresh, never caching redirects
+  // and never falling back to HTML for non-navigation assets.
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) {
@@ -121,7 +123,7 @@ self.addEventListener("fetch", (event) => {
           }
           return res;
         })
-        .catch(() => caches.match("./"));
+        .catch(() => Response.error());
     })
   );
 });

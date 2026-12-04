@@ -29,7 +29,7 @@ GitHub を使わずにすぐ公開したい場合におすすめです。
 
 1. このフォルダを GitHub リポジトリに push：
    ```bash
-   cd /Users/naoki/.gemini/antigravity/scratch/workout-timer
+   cd <プロジェクトフォルダ>
    git init
    git add .
    git commit -m "Initial commit: Shinagawa Marines Workout Timer PWA"

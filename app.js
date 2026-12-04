@@ -1131,13 +1131,9 @@
 
     stepRemainingMs -= dt;
 
-    const ceilSec = Math.ceil(stepRemainingMs / 1000);
-    if (ceilSec >= 1 && ceilSec <= 3 && ceilSec !== lastAnnouncedSec) {
-      lastAnnouncedSec = ceilSec;
-      audio.countdownTick();
-      pulseTimeDisplay();
-    }
-
+    // Advance across any completed intervals first (e.g. after long OS background sleep),
+    // then announce ONLY the final landed step once to prevent queued audio/notification bursts.
+    let transitionedStep = null;
     while (stepRemainingMs <= 0 && isRunning) {
       const overflow = -stepRemainingMs;
       currentStepIndex += 1;
@@ -1150,7 +1146,19 @@
 
       const nextStep = timeline[currentStepIndex];
       stepRemainingMs = nextStep.duration * 1000 - overflow;
-      announcePhaseStart(nextStep);
+      transitionedStep = nextStep;
+    }
+
+    if (transitionedStep) {
+      announcePhaseStart(transitionedStep);
+      return;
+    }
+
+    const ceilSec = Math.ceil(stepRemainingMs / 1000);
+    if (dt < 2500 && ceilSec >= 1 && ceilSec <= 3 && ceilSec !== lastAnnouncedSec) {
+      lastAnnouncedSec = ceilSec;
+      audio.countdownTick();
+      pulseTimeDisplay();
     }
   }
 
@@ -1613,6 +1621,14 @@
   });
 
   if ("serviceWorker" in navigator) {
+    let hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (hadController) {
+        showToast("アプリが最新版に更新されました（再読み込みで反映）");
+      }
+      hadController = true;
+    });
+
     window.addEventListener("load", () => {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     });

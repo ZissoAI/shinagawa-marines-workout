@@ -1,4 +1,8 @@
 .DS_Store
 Thumbs.db
 .wrangler/
+.env
+.env.*
+!.env.example
+node_modules/
 *.log
