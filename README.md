@@ -2,6 +2,11 @@
   <img src="./icons/marines-logo.png" alt="SHINAGAWA MARINES 公式ロゴ" width="128" />
   <h1>SHINAGAWA MARINES — WORKOUT TIMER</h1>
   <p><strong>品川マリンズ（SHINAGAWA MARINES）公式トレーニング用・オフライン対応ワークアウトタイマー（PWA）</strong></p>
+  <p>
+    <a href="https://github.com/ZissoAI/shinagawa-marines-workout/actions/workflows/ci.yml">
+      <img src="https://github.com/ZissoAI/shinagawa-marines-workout/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
+    </a>
+  </p>
 </div>
 
 ---
@@ -52,18 +57,30 @@
 
 ```text
 .
-├── index.html             # 画面構造・PWA/OGP メタ情報
-├── styles.css             # マリンズカラー・ダーク/ライト・レスポンシブUI
-├── app.js                 # タイマー制御・4モード管理・プリセット・UI更新
-├── exercises.js           # 16種類の種目データ & SVG イラストライブラリ
-├── audio.js               # 効果音・日本語音声ガイド・バイブ・通知・Wake Lock
-├── timer-worker.js        # バックグラウンド計測用 Web Worker
-├── sw.js                  # オフライン対応 Service Worker（リダイレクト安全設計）
-├── manifest.webmanifest   # PWA マニフェスト
-├── _headers               # Cloudflare Pages / Workers 用 HTTP ヘッダー設定
-├── DEPLOY.md              # Cloudflare 公開手順
-└── icons/                 # 公式ロゴ・ファビコン・PWA アイコン（192px / 512px）
+├── index.html                # 画面構造・PWA/OGP メタ情報
+├── styles.css                # マリンズカラー・ダーク/ライト・レスポンシブUI
+├── timer-engine.js           # 純粋なタイマー計算・タイムライン生成エンジン（単体テスト対象）
+├── app.js                    # UI制御・4モード管理・プリセット・イベント処理
+├── exercises.js              # 16種類の種目データ & SVG イラストライブラリ
+├── audio.js                  # 効果音・日本語音声ガイド・バイブ・通知・Wake Lock
+├── timer-worker.js           # バックグラウンド計測用 Web Worker
+├── sw.js                     # オフライン対応 Service Worker（リダイレクト安全設計）
+├── manifest.webmanifest      # PWA マニフェスト
+├── _headers                  # Cloudflare Pages / Workers 用 HTTP ヘッダー（CSP等）
+├── tests/                    # 単体テスト・静的整合性チェック・Playwright E2E テスト
+├── .github/workflows/ci.yml  # GitHub Actions 自動テスト CI
+├── DEPLOY.md                 # Cloudflare 公開手順
+├── LICENSE                   # MIT ライセンス（ロゴ権利分離明記）
+└── icons/                    # 公式ロゴ・ファビコン・PWA アイコン（192px / 512px）
 ```
+
+## テスト（GitHub Actions CI）
+
+`main` への push および Pull Request 作成時に、GitHub Actions（`.github/workflows/ci.yml`）で以下が自動実行されます：
+
+- **単体テスト（`tests/timer-engine.test.js`）**：4モードのタイムライン生成、3-2-1 カウントダウン、一時停止/再開、バックグラウンド復帰時の連続発火防止、完了判定
+- **静的整合性テスト（`tests/static-integrity.test.js`）**：`manifest.webmanifest` / `sw.js` のアセット存在確認、CSPヘッダー確認、ローカルパス混入チェック
+- **ブラウザ E2E テスト（`tests/e2e.spec.mjs`）**：Playwright（PC & スマホ 390×844）でコンソールエラー・横スクロール・全モード切替・イラスト選択モーダルを自動検証
 
 ## ローカルでの起動方法
 
