@@ -49,6 +49,7 @@ test("repository docs and source contain no hardcoded personal /Users/ paths", (
     "styles.css",
     "app.js",
     "timer-engine.js",
+    "qr.js",
     "audio.js",
     "exercises.js",
     "sw.js",

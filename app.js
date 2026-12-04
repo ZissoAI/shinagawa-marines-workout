@@ -21,7 +21,12 @@
     computeConfigStats,
     computeElapsedTotalMs,
     advanceTimerState,
+    encodeWorkoutToParam,
+    decodeWorkoutFromParam,
+    serializePresetsBackup,
+    parsePresetsBackup,
   } = window.PULSE_ENGINE;
+  const QR = window.PULSE_QR;
 
   const BUILTIN_PRESETS = [
     {
@@ -291,6 +296,18 @@
   const iconPickerModal = document.getElementById("icon-picker-modal");
   const iconPickerGrid = document.getElementById("icon-picker-grid");
   const btnClosePicker = document.getElementById("btn-close-picker");
+  const btnShareQr = document.getElementById("btn-share-qr");
+  const shareModal = document.getElementById("share-modal");
+  const btnCloseShare = document.getElementById("btn-close-share");
+  const shareMenuNameEl = document.getElementById("share-menu-name");
+  const shareMenuMetaEl = document.getElementById("share-menu-meta");
+  const qrCodeBoxEl = document.getElementById("qr-code-box");
+  const btnCopyShareUrl = document.getElementById("btn-copy-share-url");
+  const btnNativeShare = document.getElementById("btn-native-share");
+  const btnExportJson = document.getElementById("btn-export-json");
+  const btnImportJson = document.getElementById("btn-import-json");
+  const inputImportJson = document.getElementById("input-import-json");
+  const btnExitGym = document.getElementById("btn-exit-gym");
   const toastEl = document.getElementById("toast");
 
   const PHASE_RADIUS = 146;
@@ -1316,13 +1333,175 @@
     savePrefs();
   });
 
-  btnFullscreen.addEventListener("click", () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
+  // ---------- Gym / Court Large-Screen Display Mode ----------
+  let isGymMode = false;
+
+  function setGymMode(enabled) {
+    isGymMode = Boolean(enabled);
+    rootEl.setAttribute("data-gym-mode", isGymMode ? "true" : "false");
+    btnFullscreen.classList.toggle("active", isGymMode);
+    btnFullscreen.setAttribute("aria-pressed", String(isGymMode));
+    btnExitGym.hidden = !isGymMode;
+
+    if (isGymMode) {
+      setMobileTab("timer");
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } else if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  btnFullscreen.addEventListener("click", () => setGymMode(!isGymMode));
+  btnExitGym.addEventListener("click", () => setGymMode(false));
+
+  // ---------- QR Code & URL Share + JSON Backup ----------
+  let currentShareUrl = "";
+
+  function buildShareUrl() {
+    const encoded = encodeWorkoutToParam(config);
+    const url = new URL(window.location.href);
+    url.search = "";
+    url.hash = "";
+    url.searchParams.set("m", encoded);
+    return url.toString();
+  }
+
+  function openShareModal() {
+    currentShareUrl = buildShareUrl();
+    const stats = computeConfigStats(config);
+    const modeName =
+      config.mode === "emom"
+        ? "EMOM"
+        : config.mode === "amrap"
+        ? "AMRAP"
+        : config.mode === "stopwatch"
+        ? "ストップウォッチ"
+        : "インターバル";
+
+    shareMenuNameEl.textContent = config.name || "カスタムメニュー";
+    shareMenuMetaEl.textContent =
+      config.mode === "stopwatch"
+        ? `${modeName}モード`
+        : `${modeName} · 合計 ${formatTimeExact(stats.total)} · ${config.rounds}ラウンド`;
+
+    if (QR) {
+      try {
+        qrCodeBoxEl.innerHTML = QR.toSvg(currentShareUrl, 3);
+      } catch {
+        qrCodeBoxEl.innerHTML = `<div class="laps-empty">メニューが長すぎるためQRを生成できませんでした（URLコピーをご利用ください）</div>`;
+      }
+    }
+
+    btnNativeShare.hidden = typeof navigator.share !== "function";
+    shareModal.hidden = false;
+  }
+
+  function closeShareModal() {
+    shareModal.hidden = true;
+  }
+
+  btnShareQr.addEventListener("click", openShareModal);
+  btnCloseShare.addEventListener("click", closeShareModal);
+  shareModal.addEventListener("click", (e) => {
+    if (e.target === shareModal) closeShareModal();
+  });
+
+  btnCopyShareUrl.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(currentShareUrl);
+      showToast("共有URLをコピーしました！");
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = currentShareUrl;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+      showToast("共有URLをコピーしました！");
     }
   });
+
+  btnNativeShare.addEventListener("click", async () => {
+    if (typeof navigator.share !== "function") return;
+    try {
+      await navigator.share({
+        title: `品川マリンズ 練習メニュー: ${config.name || "ワークアウト"}`,
+        text: "品川マリンズ ワークアウトタイマーの練習メニューを共有します。",
+        url: currentShareUrl,
+      });
+    } catch {
+      // User cancelled share sheet
+    }
+  });
+
+  btnExportJson.addEventListener("click", () => {
+    const json = serializePresetsBackup(customPresets, config);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "shinagawa-marines-menus.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast("メニューをJSONファイルに書き出しました");
+  });
+
+  btnImportJson.addEventListener("click", () => {
+    inputImportJson.value = "";
+    inputImportJson.click();
+  });
+
+  inputImportJson.addEventListener("change", () => {
+    const file = inputImportJson.files && inputImportJson.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const parsed = parsePresetsBackup(String(reader.result || ""));
+      if (!parsed) {
+        showToast("JSONファイルの形式が正しくありません");
+        return;
+      }
+      let added = 0;
+      const existingIds = new Set(customPresets.map((p) => p.id));
+      for (const preset of parsed.customPresets) {
+        if (!existingIds.has(preset.id)) {
+          customPresets.push(preset);
+          existingIds.add(preset.id);
+          added++;
+        }
+      }
+      saveCustomPresets();
+      if (parsed.activeWorkout) {
+        selectPreset(parsed.activeWorkout);
+      } else {
+        renderPresets();
+      }
+      closeShareModal();
+      showToast(`メニューを読み込みました（プリセット +${added}件）`);
+    };
+    reader.readAsText(file);
+  });
+
+  function loadSharedWorkoutFromUrl() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const encoded = params.get("m");
+      if (!encoded) return false;
+      const decoded = decodeWorkoutFromParam(encoded);
+      if (!decoded) return false;
+      config = decoded;
+      activePresetId = decoded.id;
+      activePresetNameEl.textContent = decoded.name;
+      showToast(`共有メニュー「${decoded.name}」を読み込みました`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   btnTheme.addEventListener("click", () => {
     const next = rootEl.getAttribute("data-theme") === "dark" ? "light" : "dark";
@@ -1408,9 +1587,19 @@
   // Keyboard shortcuts
   window.addEventListener("keydown", (e) => {
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
-    if (e.key === "Escape" && !iconPickerModal.hidden) {
-      closeIconPicker();
-      return;
+    if (e.key === "Escape") {
+      if (!shareModal.hidden) {
+        closeShareModal();
+        return;
+      }
+      if (!iconPickerModal.hidden) {
+        closeIconPicker();
+        return;
+      }
+      if (isGymMode) {
+        setGymMode(false);
+        return;
+      }
     }
     if (e.code === "Space") {
       e.preventDefault();
@@ -1423,8 +1612,8 @@
       nextOrLap();
     } else if (e.key === "m" || e.key === "M") {
       btnSound.click();
-    } else if (e.key === "f" || e.key === "F") {
-      btnFullscreen.click();
+    } else if (e.key === "f" || e.key === "F" || e.key === "g" || e.key === "G") {
+      setGymMode(!isGymMode);
     }
   });
 
@@ -1468,6 +1657,7 @@
   // ---------- Init ----------
   loadPrefs();
   syncToolbarButtons();
+  loadSharedWorkoutFromUrl();
   activePresetNameEl.textContent = config.name;
   renderDialTicks();
   syncModeUI();
