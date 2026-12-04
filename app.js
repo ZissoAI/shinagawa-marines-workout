@@ -1,8 +1,8 @@
 /* =========================================================
-   PULSE Workout Timer — Multi-Mode Mobile-First PWA Engine
+   Shinagawa Marines Workout Timer — Multi-Mode PWA Controller
    Supports: Interval / EMOM / AMRAP / Stopwatch
-   Features: Round Exercise Illustrations, Web Worker Background
-             Timing, Wake Lock, Vibration, OS Notifications, PWA
+   Features: Exercise Illustrations, Background Worker, Wake Lock,
+             Vibration, OS Notifications, Offline QR Share, Gym Mode
    ========================================================= */
 
 (() => {
@@ -313,6 +313,7 @@
   const btnImportJson = document.getElementById("btn-import-json");
   const inputImportJson = document.getElementById("input-import-json");
   const btnExitGym = document.getElementById("btn-exit-gym");
+  const srAnnouncerEl = document.getElementById("sr-announcer");
   const toastEl = document.getElementById("toast");
 
   const PHASE_RADIUS = 146;
@@ -381,6 +382,14 @@
     toastTimeout = setTimeout(() => {
       toastEl.hidden = true;
     }, 2600);
+  }
+
+  function announceForScreenReader(text) {
+    if (!srAnnouncerEl || !text) return;
+    srAnnouncerEl.textContent = "";
+    requestAnimationFrame(() => {
+      srAnnouncerEl.textContent = text;
+    });
   }
 
   function escapeHtml(str) {
@@ -1085,17 +1094,21 @@
       audio.workStart();
       audio.speak(`ラウンド${step.round}、${exName}、スタート`);
       audio.sendBackgroundNotification(`運動スタート (R${step.round})`, `${exName} · ${formatTimeExact(step.duration)}`);
+      announceForScreenReader(`ラウンド${step.round}、${exName}、${formatTimeExact(step.duration)}開始`);
     } else if (step.type === "rest") {
       audio.restStart();
       audio.speak("休憩");
       audio.sendBackgroundNotification("休憩", `${formatTimeExact(step.duration)} 休んでください`);
+      announceForScreenReader(`休憩 ${formatTimeExact(step.duration)}`);
     } else if (step.type === "setrest") {
       audio.setRestStart();
       audio.speak("セット休憩");
       audio.sendBackgroundNotification("セット休憩", `${formatTimeExact(step.duration)} リカバリー`);
+      announceForScreenReader(`セット休憩 ${formatTimeExact(step.duration)}`);
     } else if (step.type === "prep") {
       audio.prepStart();
       audio.speak(`準備してください。次は${exName}`);
+      announceForScreenReader(`準備カウント ${formatTimeExact(step.duration)}、次は${exName}`);
     }
   }
 
@@ -1291,6 +1304,7 @@
     audio.completeFanfare();
     audio.speak("ワークアウト完了！お疲れ様でした！");
     audio.sendBackgroundNotification("ワークアウト完了！", "お疲れ様でした！素晴らしいセッションでした！");
+    announceForScreenReader("ワークアウト完了！お疲れ様でした！");
     launchConfetti();
     updateVisuals();
   }
@@ -1312,6 +1326,9 @@
 
   // ---------- Confetti ----------
   function launchConfetti() {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
     const canvas = document.getElementById("confetti-canvas");
     const ctx = canvas.getContext("2d");
     if (!ctx) return;

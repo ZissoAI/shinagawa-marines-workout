@@ -1,5 +1,5 @@
 /* =========================================================
-   PULSE Audio, Voice, Vibration, Notification & WakeLock
+   Shinagawa Marines — Audio, Voice, Vibration, Notify & WakeLock
    Zero-dependency cues engineered for mobile & background use
    ========================================================= */
 

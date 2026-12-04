@@ -1,7 +1,7 @@
 /* =========================================================
-   PULSE / Shinagawa Marines — Zero-Dependency QR Code Encoder
+   Shinagawa Marines — Zero-Dependency QR Code Encoder
    Standards-compliant ISO/IEC 18004 Byte Mode (ECC Level L)
-   Versions 1..15 (up to 520 UTF-8 bytes), works 100% offline.
+   Versions 1..20 (up to 858 UTF-8 bytes), works 100% offline.
    Universal module: window.PULSE_QR + Node.js CJS export.
    ========================================================= */
 

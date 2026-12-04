@@ -23,7 +23,7 @@ jobs:
         run: node --test tests/timer-engine.test.js tests/static-integrity.test.js
 
   browser-e2e:
-    name: Browser E2E (Desktop & Mobile 390x844)
+    name: Browser E2E (Desktop 1280x900 & Mobile 360x780)
     runs-on: ubuntu-latest
     needs: unit-and-integrity
     steps:
@@ -35,9 +35,9 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install Playwright & Chromium
+      - name: Install Playwright (pinned) & Chromium
         run: |
-          npm install --no-save playwright
+          npm install --no-save playwright@1.52.0
           npx playwright install --with-deps chromium
 
       - name: Serve app and run Playwright E2E
