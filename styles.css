@@ -1876,7 +1876,7 @@ kbd {
 @media (max-width: 560px) {
   .app-shell {
     width: 100%;
-    padding: calc(8px + env(safe-area-inset-top)) 10px calc(var(--nav-height) + 12px + env(safe-area-inset-bottom));
+    padding: calc(14px + env(safe-area-inset-top)) 10px calc(var(--nav-height) + 12px + env(safe-area-inset-bottom));
     gap: 8px;
   }
 
@@ -1884,12 +1884,12 @@ kbd {
     width: 100%;
     max-width: 100%;
     flex-wrap: nowrap;
-    gap: 6px;
+    gap: 10px;
     margin-bottom: 4px;
   }
 
   .brand {
-    gap: 6px;
+    gap: 8px;
     flex-shrink: 0;
     min-width: 0;
   }
