@@ -9,7 +9,7 @@ on:
 jobs:
   unit-and-integrity:
     name: Unit & Static Integrity Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,7 +25,6 @@ jobs:
   browser-e2e:
     name: Browser E2E (Desktop 1280x900 & Mobile 360x780)
     runs-on: ubuntu-24.04
-    needs: unit-and-integrity
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -35,10 +34,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install Playwright (pinned) & Chromium
-        run: |
-          npm install --no-save playwright@1.52.0
-          npx playwright install --with-deps chromium
+      - name: Install playwright-core (lightweight, uses preinstalled Chrome)
+        run: npm install --no-save playwright-core@1.52.0
 
       - name: Serve app and run Playwright E2E
         run: |
@@ -49,4 +46,4 @@ jobs:
             curl -sf http://127.0.0.1:4173/ >/dev/null && break
             sleep 0.5
           done
-          BASE_URL=http://127.0.0.1:4173 node tests/e2e.spec.mjs
+          PLAYWRIGHT_CHANNEL=chrome BASE_URL=http://127.0.0.1:4173 node tests/e2e.spec.mjs
