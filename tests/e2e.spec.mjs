@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { chromium } from "playwright-core";
 
 const BASE_URL = process.env.BASE_URL || "http://127.0.0.1:4173";
 
 async function run() {
-  const browser = await chromium.launch();
+  const launchOpts = process.env.PLAYWRIGHT_CHANNEL
+    ? { channel: process.env.PLAYWRIGHT_CHANNEL }
+    : {};
+  const browser = await chromium.launch(launchOpts);
   const consoleErrors = [];
   const pageErrors = [];
 
