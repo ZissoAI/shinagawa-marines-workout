@@ -403,15 +403,17 @@
 
     const writeFormat = (targetGrid, mask) => {
       const fBits = computeFormatBits(mask);
-      for (let i = 0; i <= 5; i++) targetGrid[8][i] = (fBits >>> i) & 1;
-      targetGrid[8][7] = (fBits >>> 6) & 1;
+      // Copy 1 (around top-left finder): MSB bit 14 at (8,0) -> LSB bit 0 at (0,8)
+      for (let i = 0; i <= 5; i++) targetGrid[8][i] = (fBits >>> (14 - i)) & 1;
+      targetGrid[8][7] = (fBits >>> 8) & 1;
       targetGrid[8][8] = (fBits >>> 7) & 1;
-      targetGrid[7][8] = (fBits >>> 8) & 1;
-      for (let i = 9; i < 15; i++) targetGrid[14 - i][8] = (fBits >>> i) & 1;
+      targetGrid[7][8] = (fBits >>> 6) & 1;
+      for (let r = 0; r <= 5; r++) targetGrid[r][8] = (fBits >>> r) & 1;
 
-      for (let i = 0; i < 8; i++) targetGrid[size - 1 - i][8] = (fBits >>> i) & 1;
-      for (let i = 8; i < 15; i++) targetGrid[8][size - 15 + i] = (fBits >>> i) & 1;
+      // Copy 2 (bottom-left col 8 & top-right row 8): MSB bit 14 at (size-1,8) -> LSB bit 0 at (8,size-1)
+      for (let i = 0; i < 7; i++) targetGrid[size - 1 - i][8] = (fBits >>> (14 - i)) & 1;
       targetGrid[size - 8][8] = 1;
+      for (let i = 0; i < 8; i++) targetGrid[8][size - 8 + i] = (fBits >>> (7 - i)) & 1;
     };
 
     // Evaluate all 8 masks and pick lowest penalty
@@ -448,7 +450,7 @@
         }
       }
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges" role="img" aria-label="練習メニュー共有QRコード"><rect width="${total}" height="${total}" fill="#ffffff"/><path d="${parts.join("")}" fill="#061124"/></svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges" role="img" aria-label="練習メニュー共有QRコード"><rect width="${total}" height="${total}" fill="#ffffff"/><path d="${parts.join("")}" fill="#000000"/></svg>`;
   }
 
   return { encode, toSvg };
