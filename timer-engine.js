@@ -254,6 +254,29 @@
   }
 
   const VALID_MODES = new Set(["interval", "emom", "amrap", "stopwatch"]);
+  const MODE_TO_SHORT = { interval: "i", emom: "e", amrap: "a", stopwatch: "s" };
+  const SHORT_TO_MODE = { i: "interval", e: "emom", a: "amrap", s: "stopwatch" };
+
+  // Compact icon table (index 0..15) so custom menu QR URLs stay small & easy to scan
+  const COMPACT_ICONS = [
+    ["badminton", "フットワーク・ノック"],
+    ["sidestep", "チャイナステップ"],
+    ["squat", "スクワット"],
+    ["pushup", "腕立て伏せ"],
+    ["plank", "プランク"],
+    ["burpee", "バーピー"],
+    ["jumping_jack", "ジャンピングジャック"],
+    ["climber", "マウンテンクライマー"],
+    ["crunch", "腹筋クランチ"],
+    ["lunge", "ランジ"],
+    ["boxing", "ボクシング"],
+    ["jumprope", "縄跳び"],
+    ["high_knees", "腿上げダッシュ"],
+    ["stretch", "ストレッチ"],
+    ["kettlebell", "ウェイト"],
+    ["rest", "休憩・呼吸"],
+  ];
+  const ICON_ID_TO_INDEX = Object.fromEntries(COMPACT_ICONS.map(([id], idx) => [id, idx]));
 
   function clampField(field, value, fallback) {
     const lim = FIELD_LIMITS[field];
@@ -331,20 +354,77 @@
   function encodeWorkoutToParam(cfg) {
     const clean = sanitizeWorkoutConfig(cfg);
     if (!clean) return "";
-    const compact = {
-      v: 1,
-      n: clean.name,
-      m: clean.mode,
-      p: clean.prep,
-      w: clean.work,
-      r: clean.rest,
-      c: clean.rounds,
-      s: clean.sets,
-      sr: clean.setRest,
-      a: clean.amrapMinutes,
-      e: clean.exercises.map((ex) => [ex.icon, ex.name]),
-    };
-    return utf8ToBase64Url(JSON.stringify(compact));
+
+    const modeCode = MODE_TO_SHORT[clean.mode] || "i";
+
+    // Stopwatch needs minimal payload
+    if (clean.mode === "stopwatch") {
+      return utf8ToBase64Url(JSON.stringify([2, "s", clean.name]));
+    }
+
+    const compactEx = clean.exercises.map((ex) => {
+      const idx = ICON_ID_TO_INDEX[ex.icon];
+      if (idx !== undefined) {
+        if (ex.name === COMPACT_ICONS[idx][1]) return idx;
+        return [idx, ex.name];
+      }
+      return [ex.icon, ex.name];
+    });
+
+    // AMRAP compact tuple: [2, "a", name, prep, amrapMinutes, exercises]
+    if (clean.mode === "amrap") {
+      return utf8ToBase64Url(
+        JSON.stringify([2, "a", clean.name, clean.prep, clean.amrapMinutes, compactEx])
+      );
+    }
+
+    // EMOM compact tuple: [2, "e", name, prep, work, rounds, exercises]
+    if (clean.mode === "emom") {
+      return utf8ToBase64Url(
+        JSON.stringify([2, "e", clean.name, clean.prep, clean.work, clean.rounds, compactEx])
+      );
+    }
+
+    // Interval compact tuple: [2, "i", name, prep, work, rest, rounds, sets, setRest, exercises]
+    return utf8ToBase64Url(
+      JSON.stringify([
+        2,
+        modeCode,
+        clean.name,
+        clean.prep,
+        clean.work,
+        clean.rest,
+        clean.rounds,
+        clean.sets,
+        clean.setRest,
+        compactEx,
+      ])
+    );
+  }
+
+  function expandCompactExercises(rawEx) {
+    if (!Array.isArray(rawEx)) return [];
+    return rawEx.map((item, i) => {
+      if (typeof item === "number" && COMPACT_ICONS[item]) {
+        return { icon: COMPACT_ICONS[item][0], name: COMPACT_ICONS[item][1] };
+      }
+      if (Array.isArray(item)) {
+        const icon =
+          typeof item[0] === "number" && COMPACT_ICONS[item[0]]
+            ? COMPACT_ICONS[item[0]][0]
+            : typeof item[0] === "string"
+            ? item[0]
+            : "squat";
+        const name =
+          typeof item[1] === "string" && item[1].trim()
+            ? item[1]
+            : typeof item[0] === "number" && COMPACT_ICONS[item[0]]
+            ? COMPACT_ICONS[item[0]][1]
+            : `種目 ${i + 1}`;
+        return { icon, name };
+      }
+      return item;
+    });
   }
 
   function decodeWorkoutFromParam(param) {
@@ -352,7 +432,56 @@
       const jsonStr = base64UrlToUtf8(param);
       if (!jsonStr) return null;
       const d = JSON.parse(jsonStr);
-      if (!d || typeof d !== "object") return null;
+      if (!d) return null;
+
+      // v2 compact array format
+      if (Array.isArray(d) && d[0] === 2) {
+        const mode = SHORT_TO_MODE[d[1]] || "interval";
+        if (mode === "stopwatch") {
+          return sanitizeWorkoutConfig({ id: "shared_url", mode: "stopwatch", name: d[2] || "ストップウォッチ", exercises: [] });
+        }
+        if (mode === "amrap") {
+          return sanitizeWorkoutConfig({
+            id: "shared_url",
+            mode: "amrap",
+            name: d[2],
+            prep: d[3],
+            amrapMinutes: d[4],
+            rounds: 1,
+            sets: 1,
+            exercises: expandCompactExercises(d[5]),
+          });
+        }
+        if (mode === "emom") {
+          return sanitizeWorkoutConfig({
+            id: "shared_url",
+            mode: "emom",
+            name: d[2],
+            prep: d[3],
+            work: d[4],
+            rest: 0,
+            rounds: d[5],
+            sets: 1,
+            setRest: 0,
+            exercises: expandCompactExercises(d[6]),
+          });
+        }
+        return sanitizeWorkoutConfig({
+          id: "shared_url",
+          mode: "interval",
+          name: d[2],
+          prep: d[3],
+          work: d[4],
+          rest: d[5],
+          rounds: d[6],
+          sets: d[7],
+          setRest: d[8],
+          exercises: expandCompactExercises(d[9]),
+        });
+      }
+
+      // Legacy v1 object format (backward compatible)
+      if (typeof d !== "object") return null;
       return sanitizeWorkoutConfig({
         id: "shared_url",
         name: d.n ?? d.name,
