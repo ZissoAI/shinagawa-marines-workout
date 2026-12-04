@@ -260,6 +260,62 @@ test("URL share codec round-trips Japanese workout menus and rejects malformed p
   assert.equal(engine.decodeWorkoutFromParam(""), null);
 });
 
+test("v2 compact codec keeps custom EMOM, AMRAP, and Stopwatch QR codes low-density (Version <= 9)", () => {
+  const cases = [
+    {
+      name: "EMOM 10R",
+      mode: "emom",
+      prep: 5,
+      work: 60,
+      rounds: 10,
+      exercises: [
+        { icon: "squat", name: "スクワット" },
+        { icon: "pushup", name: "腕立て伏せ" },
+        { icon: "crunch", name: "腹筋クランチ" },
+        { icon: "burpee", name: "バーピー" },
+        { icon: "plank", name: "プランク" },
+        { icon: "lunge", name: "ランジ" },
+        { icon: "climber", name: "マウンテンクライマー" },
+        { icon: "high_knees", name: "腿上げダッシュ" },
+        { icon: "sidestep", name: "チャイナステップ" },
+        { icon: "badminton", name: "フットワーク・ノック" },
+      ],
+    },
+    {
+      name: "AMRAP 12分",
+      mode: "amrap",
+      prep: 5,
+      amrapMinutes: 12,
+      exercises: [{ icon: "burpee", name: "バーピー" }],
+    },
+    {
+      name: "ストップウォッチ",
+      mode: "stopwatch",
+      exercises: [],
+    },
+  ];
+
+  for (const cfg of cases) {
+    const encoded = engine.encodeWorkoutToParam(cfg);
+    const decoded = engine.decodeWorkoutFromParam(encoded);
+    assert.ok(decoded);
+    assert.equal(decoded.mode, cfg.mode);
+    assert.equal(decoded.name, cfg.name);
+    if (cfg.mode === "emom") {
+      assert.equal(decoded.rounds, 10);
+      assert.equal(decoded.exercises.length, 10);
+      assert.equal(decoded.exercises[9].name, "フットワーク・ノック");
+    }
+    if (cfg.mode === "amrap") {
+      assert.equal(decoded.amrapMinutes, 12);
+    }
+
+    const url = `https://workout-timer.shinagawamarines.com/?m=${encoded}`;
+    const q = qr.encode(url);
+    assert.ok(q.version <= 9, `Expected low-density QR (<= V9) for ${cfg.mode}, got V${q.version} (${url.length}B)`);
+  }
+});
+
 test("JSON backup serialize / parse round-trips custom presets safely", () => {
   const presets = [
     {

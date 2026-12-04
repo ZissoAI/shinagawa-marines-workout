@@ -484,27 +484,47 @@
   function setMode(mode) {
     if (config.mode === mode) return;
     pauseTimer();
-    config.mode = mode;
 
     if (mode === "emom") {
-      if (config.work < 30 || config.work === 20) config.work = 60;
-      config.rest = 0;
-      config.sets = 1;
-      if (config.rounds < 2) config.rounds = 10;
-      activePresetId = "custom";
-      activePresetNameEl.textContent = "EMOM タイマー";
+      const emomPreset = BUILTIN_PRESETS.find((p) => p.mode === "emom");
+      if (emomPreset) {
+        config = clonePreset(emomPreset);
+        activePresetId = emomPreset.id;
+        activePresetNameEl.textContent = emomPreset.name;
+      } else {
+        config.mode = "emom";
+        config.name = "EMOM タイマー";
+        config.work = 60;
+        config.rest = 0;
+        config.sets = 1;
+        config.rounds = 10;
+        activePresetId = "custom";
+        activePresetNameEl.textContent = config.name;
+      }
     } else if (mode === "amrap") {
-      config.amrapMinutes = config.amrapMinutes || 8;
-      activePresetId = "custom";
-      activePresetNameEl.textContent = `AMRAP ${config.amrapMinutes}分`;
+      const amrapPreset = BUILTIN_PRESETS.find((p) => p.mode === "amrap");
+      if (amrapPreset) {
+        config = clonePreset(amrapPreset);
+        activePresetId = amrapPreset.id;
+        activePresetNameEl.textContent = amrapPreset.name;
+      } else {
+        config.mode = "amrap";
+        config.amrapMinutes = config.amrapMinutes || 8;
+        config.name = `AMRAP ${config.amrapMinutes}分`;
+        activePresetId = "custom";
+        activePresetNameEl.textContent = config.name;
+      }
     } else if (mode === "stopwatch") {
-      activePresetId = "custom";
-      activePresetNameEl.textContent = "ストップウォッチ";
+      config.mode = "stopwatch";
+      config.name = "ストップウォッチ";
+      config.exercises = [];
+      activePresetId = "stopwatch";
+      activePresetNameEl.textContent = config.name;
     } else {
-      if (config.rest === 0) config.rest = 10;
-      if (config.work > 300) config.work = 20;
-      activePresetId = "custom";
-      activePresetNameEl.textContent = "カスタム インターバル";
+      const intervalPreset = BUILTIN_PRESETS[0];
+      config = clonePreset(intervalPreset);
+      activePresetId = intervalPreset.id;
+      activePresetNameEl.textContent = intervalPreset.name;
     }
 
     ensureExercisesLength(config);
@@ -1534,8 +1554,8 @@
     ) {
       return false;
     }
-    const curEx = ensureExercisesLength({ ...cfg, exercises: cfg.exercises.slice() });
-    const refEx = preset.exercises || [];
+    const curEx = ensureExercisesLength(clonePreset(cfg));
+    const refEx = ensureExercisesLength(clonePreset(preset));
     if (curEx.length !== refEx.length) return false;
     for (let i = 0; i < curEx.length; i++) {
       if (curEx[i].icon !== refEx[i].icon || curEx[i].name !== refEx[i].name) return false;
@@ -1547,6 +1567,10 @@
     const url = new URL(window.location.href);
     url.search = "";
     url.hash = "";
+    if (config.mode === "stopwatch") {
+      url.searchParams.set("p", "stopwatch");
+      return url.toString();
+    }
     const matchedBuiltin = BUILTIN_PRESETS.find((p) => isIdenticalToBuiltinPreset(config, p));
     if (matchedBuiltin) {
       url.searchParams.set("p", matchedBuiltin.id);
@@ -1679,6 +1703,13 @@
     try {
       const params = new URLSearchParams(window.location.search);
       const presetId = params.get("p");
+      if (presetId === "stopwatch") {
+        config = { ...config, mode: "stopwatch", name: "ストップウォッチ", exercises: [] };
+        activePresetId = "stopwatch";
+        activePresetNameEl.textContent = config.name;
+        showToast("共有メニュー「ストップウォッチ」を読み込みました");
+        return true;
+      }
       if (presetId) {
         const builtin = BUILTIN_PRESETS.find((p) => p.id === presetId);
         if (builtin) {
@@ -1727,12 +1758,13 @@
       pauseTimer();
       config[field] = nextVal;
       activePresetId = "custom";
-      activePresetNameEl.textContent =
+      config.name =
         config.mode === "amrap"
           ? `AMRAP ${config.amrapMinutes}分`
           : config.mode === "emom"
           ? `EMOM ${config.rounds}R`
           : "カスタム設定";
+      activePresetNameEl.textContent = config.name;
       rebuildAndReset();
       renderPresets();
     };
@@ -1779,6 +1811,7 @@
     saveCustomPresets();
     customPresetInput.value = "";
     activePresetId = newPreset.id;
+    config.name = newPreset.name;
     activePresetNameEl.textContent = newPreset.name;
     renderPresets();
     showToast(`「${name}」を保存しました`);
