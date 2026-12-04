@@ -41,15 +41,6 @@
       </div>
 
       <div class="top-actions" role="toolbar" aria-label="クイック設定">
-        <button id="btn-install" class="icon-pill install-pill" type="button" title="ホーム画面にインストール" hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          <span>アプリ追加</span>
-        </button>
-
         <button id="btn-sound" class="icon-pill active" type="button" title="効果音 (M)" aria-pressed="true">
           <svg class="icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
@@ -117,6 +108,15 @@
         </button>
       </div>
     </header>
+
+    <!-- Sleek PWA Install Banner (only shown when browser offers install) -->
+    <div id="install-banner" class="install-banner" hidden>
+      <span class="install-banner-text">ホーム画面に追加してアプリ化できます</span>
+      <div class="install-banner-actions">
+        <button id="btn-install" class="install-banner-btn" type="button">アプリ追加</button>
+        <button id="btn-dismiss-install" class="install-banner-close" type="button" aria-label="閉じる">✕</button>
+      </div>
+    </div>
 
     <!-- Mode Switcher -->
     <nav class="mode-switcher" aria-label="タイマーモード">
